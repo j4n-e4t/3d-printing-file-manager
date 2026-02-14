@@ -1,0 +1,43 @@
+{% extends "library/base.html" %}
+{% block title %}Settings | 3MF Library{% endblock %}
+{% block content %}
+  <div class="pagehead">
+    <div>
+      <h1>Settings</h1>
+      <div class="muted">Account preferences</div>
+    </div>
+  </div>
+
+  <section class="panel">
+    <h2>Profile</h2>
+    <form method="post" class="form">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      <label>Email {{ form.email }}</label>
+      <label>First name {{ form.first_name }}</label>
+      <label>Last name {{ form.last_name }}</label>
+      <div class="form__actions">
+        <button type="submit">Save</button>
+        <a class="button button--secondary" href="{% url 'library:dashboard' %}">Back</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Security</h2>
+    <div class="form__actions">
+      <a class="button" href="{% url 'password_change' %}">Change password</a>
+    </div>
+    <p class="muted">Password changes use Django's built-in flow.</p>
+  </section>
+
+  {% if request.user.is_superuser %}
+    <section class="panel">
+      <h2>Admin</h2>
+      <div class="form__actions">
+        <a class="button" href="/admin/">Open Django admin</a>
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}
+

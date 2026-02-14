@@ -1,0 +1,162 @@
+{% extends "library/base.html" %}
+{% block title %}{{ project.title }} v{{ version.version_number|stringformat:"03d" }} | 3MF Library{% endblock %}
+{% block content %}
+  <div class="pagehead">
+    <div>
+      <h1>{{ project.title }} v{{ version.version_number|stringformat:"03d" }}</h1>
+      <div class="muted">{{ version.original_filename }}</div>
+    </div>
+    <div class="pagehead__actions">
+      <a class="button button--secondary" href="{% url 'library:project_detail' slug=project.slug %}">Back</a>
+      <a class="button" href="{% url 'library:version_download' slug=project.slug version_number=version.version_number %}">Download</a>
+      {% if slicers %}
+        <span class="action-divider"></span>
+        {% for s in slicers %}
+          <form method="post" action="{% url 'library:version_open_in_slicer' slug=project.slug version_number=version.version_number slicer_id=s.slicer_id %}">
+            {% csrf_token %}
+            <button type="submit">{{ s.label }}</button>
+          </form>
+        {% endfor %}
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="version-detail">
+    <div class="version-detail__thumb" id="previewFrame">
+      {% if version.thumb_relpath %}
+        <img alt="thumbnail" src="{% url 'library:version_thumbnail' slug=project.slug version_number=version.version_number %}" />
+      {% else %}
+        <div class="thumb-placeholder thumb-placeholder--large">3MF</div>
+      {% endif %}
+    </div>
+    <div class="version-detail__meta">
+      <div class="kv"><div class="k">SHA256</div><div class="v mono">{{ version.sha256 }}</div></div>
+      <div class="kv"><div class="k">Size</div><div class="v">{{ version.size_bytes }} bytes</div></div>
+      <div class="kv"><div class="k">Created</div><div class="v">{{ version.created_at }}</div></div>
+      {% if version.extracted_json.unit %}
+        <div class="kv"><div class="k">Unit</div><div class="v">{{ version.extracted_json.unit }}</div></div>
+      {% endif %}
+      {% if version.extracted_json.object_count is not None %}
+        <div class="kv"><div class="k">Objects</div><div class="v">{{ version.extracted_json.object_count }}</div></div>
+      {% endif %}
+      {% if version.notes %}
+        <div class="panel">
+          <h2>Notes</h2>
+          <pre class="notes">{{ version.notes }}</pre>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "https://unpkg.com/three@0.161.0/build/three.module.js";
+    import { OrbitControls } from "https://unpkg.com/three@0.161.0/examples/jsm/controls/OrbitControls.js";
+
+    const frame = document.getElementById("previewFrame");
+    if (!frame) return;
+
+    // Replace thumbnail with a 3D canvas once mesh loads.
+    const meshUrl = "{% url 'library:version_mesh' slug=project.slug version_number=version.version_number %}";
+
+    const res = await fetch(meshUrl, { headers: { "Accept": "application/json" } });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || !data.ok) {
+      // Keep the static thumbnail/fallback.
+      return;
+    }
+
+    const { vertices, triangles } = data.mesh;
+    if (!vertices?.length || !triangles?.length) return;
+
+    // Clear existing preview content (img/placeholder).
+    frame.innerHTML = "";
+
+    const canvas = document.createElement("canvas");
+    canvas.className = "preview3d";
+    frame.appendChild(canvas);
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0xFFFFFF, 1); // flat, solid background
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
+    camera.position.set(2.2, 1.6, 2.2);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+
+    // Flat lighting: crisp but not glossy.
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+    const key = new THREE.DirectionalLight(0xffffff, 0.7);
+    key.position.set(3, 4, 2);
+    scene.add(key);
+
+    const geom = new THREE.BufferGeometry();
+    const pos = new Float32Array(vertices.length * 3);
+    for (let i = 0; i < vertices.length; i++) {
+      const v = vertices[i];
+      pos[i * 3 + 0] = v[0];
+      pos[i * 3 + 1] = v[1];
+      pos[i * 3 + 2] = v[2];
+    }
+    const idx = new Uint32Array(triangles.length * 3);
+    for (let i = 0; i < triangles.length; i++) {
+      const t = triangles[i];
+      idx[i * 3 + 0] = t[0];
+      idx[i * 3 + 1] = t[1];
+      idx[i * 3 + 2] = t[2];
+    }
+    geom.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geom.setIndex(new THREE.BufferAttribute(idx, 1));
+    geom.computeVertexNormals();
+
+    // Center + scale to fit.
+    geom.computeBoundingBox();
+    const box = geom.boundingBox;
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+    geom.translate(-center.x, -center.y, -center.z);
+    const maxDim = Math.max(size.x, size.y, size.z) || 1;
+    const scale = 1.8 / maxDim;
+    geom.scale(scale, scale, scale);
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x0b5fff, // matches --accent
+      metalness: 0.0,
+      roughness: 0.9,
+    });
+    const mesh = new THREE.Mesh(geom, mat);
+    scene.add(mesh);
+
+    // Optional outline feel via wireframe overlay (still flat).
+    const wire = new THREE.Mesh(
+      geom,
+      new THREE.MeshBasicMaterial({ color: 0x141414, wireframe: true })
+    );
+    wire.renderOrder = 1;
+    scene.add(wire);
+
+    function resize() {
+      const r = frame.getBoundingClientRect();
+      const w = Math.max(1, Math.floor(r.width));
+      const h = Math.max(1, Math.floor(r.height));
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    const ro = new ResizeObserver(() => resize());
+    ro.observe(frame);
+    resize();
+
+    function tick() {
+      controls.update();
+      renderer.render(scene, camera);
+      requestAnimationFrame(tick);
+    }
+    tick();
+  </script>
+{% endblock %}

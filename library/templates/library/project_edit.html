@@ -1,0 +1,21 @@
+{% extends "library/base.html" %}
+{% block title %}Edit {{ project.title }} | 3MF Library{% endblock %}
+{% block content %}
+  <div class="pagehead">
+    <h1>Edit Project</h1>
+    <div class="muted">{{ project.slug }}</div>
+  </div>
+
+  <form method="post" class="form">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <label>Title {{ form.title }}</label>
+    <label>Description {{ form.description }}</label>
+    <label>Tags {{ form.tags }}</label>
+    <div class="form__actions">
+      <button type="submit">Save</button>
+      <a class="button button--secondary" href="{% url 'library:project_detail' slug=project.slug %}">Cancel</a>
+    </div>
+  </form>
+{% endblock %}
+

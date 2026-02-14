@@ -1,0 +1,70 @@
+{% extends "library/base.html" %}
+{% block title %}{{ project.title }} | 3MF Library{% endblock %}
+{% block content %}
+  <div class="pagehead">
+    <div>
+      <h1>{{ project.title }}</h1>
+      <div class="muted">{{ project.slug }}</div>
+      {% if project.tags %}<div class="muted">{{ project.tags }}</div>{% endif %}
+    </div>
+    <div class="pagehead__actions">
+      <a class="button button--secondary" href="{% url 'library:project_edit' slug=project.slug %}">Edit</a>
+      <form method="post" action="{% url 'library:project_delete' slug=project.slug %}" onsubmit="return confirm('Move project to trash?');">
+        {% csrf_token %}
+        <button class="button button--danger" type="submit">Delete</button>
+      </form>
+    </div>
+  </div>
+
+  <section class="panel">
+    <h2>Upload New Version</h2>
+    <form method="post" enctype="multipart/form-data" action="{% url 'library:project_upload' slug=project.slug %}" class="form">
+      {% csrf_token %}
+      {{ upload_form.non_field_errors }}
+      <label>3MF file {{ upload_form.file }}</label>
+      <label>Notes (optional) {{ upload_form.notes }}</label>
+      <div class="form__actions">
+        <button type="submit">Upload</button>
+      </div>
+    </form>
+  </section>
+
+  {% if slicers %}
+    <section class="panel">
+      <h2>Open Latest In Slicer</h2>
+      <div class="button-row">
+        {% for s in slicers %}
+          <form method="post" action="{% url 'library:project_open_latest_in_slicer' slug=project.slug slicer_id=s.slicer_id %}">
+            {% csrf_token %}
+            <button type="submit">{{ s.label }}</button>
+          </form>
+        {% endfor %}
+      </div>
+      <p class="muted">These buttons open the latest version on the machine running this server.</p>
+    </section>
+  {% endif %}
+
+  <section class="panel">
+    <h2>Versions</h2>
+    <div class="versions">
+      {% for v in versions %}
+        <a class="version" href="{% url 'library:version_detail' slug=project.slug version_number=v.version_number %}">
+          <div class="version__thumb">
+            {% if v.thumb_relpath %}
+              <img alt="thumbnail" loading="lazy" src="{% url 'library:version_thumbnail' slug=project.slug version_number=v.version_number %}" />
+            {% else %}
+              <div class="thumb-placeholder">3MF</div>
+            {% endif %}
+          </div>
+          <div class="version__body">
+            <div class="version__title">v{{ v.version_number|stringformat:"03d" }} <span class="muted">{{ v.original_filename }}</span></div>
+            <div class="muted">{{ v.created_at }}</div>
+            {% if v.notes %}<div class="version__notes">{{ v.notes|truncatechars:180 }}</div>{% endif %}
+          </div>
+        </a>
+      {% empty %}
+        <div class="empty">No versions yet.</div>
+      {% endfor %}
+    </div>
+  </section>
+{% endblock %}

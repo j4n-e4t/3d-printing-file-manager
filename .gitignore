@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Runtime / local state
+var/
+.env
+
+# Django
+staticfiles/
+

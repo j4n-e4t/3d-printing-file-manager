@@ -1,0 +1,26 @@
+{% extends "library/base.html" %}
+{% block title %}Projects | 3MF Library{% endblock %}
+{% block content %}
+  <div class="pagehead">
+    <h1>Projects</h1>
+    <form class="search" method="get" action="{% url 'library:project_list' %}">
+      <input type="search" name="q" value="{{ q }}" placeholder="Search" />
+      <button type="submit">Search</button>
+    </form>
+  </div>
+
+  <div class="grid">
+    {% for p in projects %}
+      <a class="card" href="{% url 'library:project_detail' slug=p.slug %}">
+        <div class="card__title">{{ p.title }}</div>
+        <div class="card__meta">
+          <div class="muted">{{ p.slug }}</div>
+          {% if p.tags %}<div class="muted">{{ p.tags }}</div>{% endif %}
+        </div>
+      </a>
+    {% empty %}
+      <div class="empty">No matching projects.</div>
+    {% endfor %}
+  </div>
+{% endblock %}
+

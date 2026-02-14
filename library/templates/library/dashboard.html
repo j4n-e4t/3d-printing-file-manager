@@ -1,0 +1,26 @@
+{% extends "library/base.html" %}
+{% block title %}Dashboard | 3MF Library{% endblock %}
+{% block content %}
+  <div class="pagehead">
+    <h1>Dashboard</h1>
+    <form class="search" method="get" action="{% url 'library:dashboard' %}">
+      <input type="search" name="q" value="{{ q }}" placeholder="Search projects, tags, filenames, notes" />
+      <button type="submit">Search</button>
+    </form>
+  </div>
+
+  <div class="grid">
+    {% for p in recent_projects %}
+      <a class="card" href="{% url 'library:project_detail' slug=p.slug %}">
+        <div class="card__title">{{ p.title }}</div>
+        <div class="card__meta">
+          <div class="muted">{{ p.slug }}</div>
+          {% if p.tags %}<div class="muted">{{ p.tags }}</div>{% endif %}
+        </div>
+      </a>
+    {% empty %}
+      <div class="empty">No projects yet. Create one.</div>
+    {% endfor %}
+  </div>
+{% endblock %}
+
