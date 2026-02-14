@@ -1,13 +1,21 @@
 {% extends "library/base.html" %}
 {% block title %}{{ project.title }} | 3MF Library{% endblock %}
 {% block content %}
-  <div class="pagehead">
-    <div>
-      <h1>{{ project.title }}</h1>
-      <div class="muted">{{ project.slug }}</div>
-      {% if project.tags %}<div class="muted">{{ project.tags }}</div>{% endif %}
+  <div class="repohead">
+    <div class="repohead__left">
+      <div class="breadcrumb">
+        <a href="{% url 'library:project_list' %}">Projects</a>
+        <span class="breadcrumb__sep">/</span>
+        <span class="breadcrumb__here">{{ project.slug }}</span>
+      </div>
+      <h1 class="repohead__title">{{ project.title }}</h1>
+      <div class="repohead__meta">
+        {% if project.group %}<span class="chip">group: {{ project.group.title }}</span>{% endif %}
+        {% if project.tags %}<span class="chip">{{ project.tags }}</span>{% endif %}
+        {% if project.description %}<span class="muted">{{ project.description }}</span>{% endif %}
+      </div>
     </div>
-    <div class="pagehead__actions">
+    <div class="repohead__right">
       <a class="button button--secondary" href="{% url 'library:project_edit' slug=project.slug %}">Edit</a>
       <form method="post" action="{% url 'library:project_delete' slug=project.slug %}" onsubmit="return confirm('Move project to trash?');">
         {% csrf_token %}
@@ -16,55 +24,106 @@
     </div>
   </div>
 
-  <section class="panel">
-    <h2>Upload New Version</h2>
-    <form method="post" enctype="multipart/form-data" action="{% url 'library:project_upload' slug=project.slug %}" class="form">
-      {% csrf_token %}
-      {{ upload_form.non_field_errors }}
-      <label>3MF file {{ upload_form.file }}</label>
-      <label>Notes (optional) {{ upload_form.notes }}</label>
-      <div class="form__actions">
-        <button type="submit">Upload</button>
-      </div>
-    </form>
-  </section>
-
-  {% if slicers %}
-    <section class="panel">
-      <h2>Open Latest In Slicer</h2>
-      <div class="button-row">
-        {% for s in slicers %}
-          <form method="post" action="{% url 'library:project_open_latest_in_slicer' slug=project.slug slicer_id=s.slicer_id %}">
-            {% csrf_token %}
-            <button type="submit">{{ s.label }}</button>
-          </form>
-        {% endfor %}
-      </div>
-      <p class="muted">These buttons open the latest version on the machine running this server.</p>
-    </section>
-  {% endif %}
-
-  <section class="panel">
-    <h2>Versions</h2>
-    <div class="versions">
-      {% for v in versions %}
-        <a class="version" href="{% url 'library:version_detail' slug=project.slug version_number=v.version_number %}">
-          <div class="version__thumb">
-            {% if v.thumb_relpath %}
-              <img alt="thumbnail" loading="lazy" src="{% url 'library:version_thumbnail' slug=project.slug version_number=v.version_number %}" />
+  <div class="repo">
+    <section class="repo__main">
+      <div class="filebox">
+        <div class="filebox__header">
+          <div class="filebox__title">Latest 3MF</div>
+          <div class="filebox__hint mono">
+            {% if latest_version %}
+              v{{ latest_version.version_number|stringformat:"03d" }}
             {% else %}
-              <div class="thumb-placeholder">3MF</div>
+              no versions
             {% endif %}
           </div>
-          <div class="version__body">
-            <div class="version__title">v{{ v.version_number|stringformat:"03d" }} <span class="muted">{{ v.original_filename }}</span></div>
-            <div class="muted">{{ v.created_at }}</div>
-            {% if v.notes %}<div class="version__notes">{{ v.notes|truncatechars:180 }}</div>{% endif %}
+        </div>
+
+        {% if latest_version %}
+          <div class="filebox__row">
+            <div class="fileicon">3MF</div>
+            <div class="filemeta">
+              <div class="filename mono">{{ latest_version.original_filename }}</div>
+              <div class="filesub muted">
+                {{ latest_version.size_bytes }} bytes
+                <span class="dot">•</span>
+                {{ latest_version.created_at }}
+              </div>
+            </div>
+            <div class="fileactions">
+              <a class="button button--secondary" href="{% url 'library:version_detail' slug=project.slug version_number=latest_version.version_number %}">View</a>
+              <a class="button" href="{% url 'library:version_download' slug=project.slug version_number=latest_version.version_number %}">Download</a>
+            </div>
           </div>
-        </a>
-      {% empty %}
-        <div class="empty">No versions yet.</div>
-      {% endfor %}
-    </div>
-  </section>
+        {% else %}
+          <div class="filebox__empty">
+            <div class="muted">Upload a `.3mf` to start versioning this project.</div>
+          </div>
+        {% endif %}
+      </div>
+
+      {% if readme_text %}
+        <div class="readme">
+          <div class="readme__header">
+            <div class="readme__title">README.md</div>
+          </div>
+          <pre class="readme__body">{{ readme_text }}</pre>
+        </div>
+      {% endif %}
+
+      <div class="history">
+        <div class="history__header">
+          <div class="history__title">History</div>
+          <div class="muted">showing {{ versions|length }} of {{ version_count }}</div>
+        </div>
+        <div class="history__list">
+          {% for v in versions %}
+            <a class="history__item" href="{% url 'library:version_detail' slug=project.slug version_number=v.version_number %}">
+              <div class="history__left">
+                <div class="history__v mono">v{{ v.version_number|stringformat:"03d" }}</div>
+                <div class="history__name mono">{{ v.original_filename }}</div>
+              </div>
+              <div class="history__right muted">
+                {{ v.size_bytes }} bytes <span class="dot">•</span> {{ v.created_at }}
+              </div>
+            </a>
+          {% empty %}
+            <div class="empty">No versions yet.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <aside class="repo__side">
+      <div class="sidebox">
+        <div class="sidebox__title">Upload new version</div>
+        <div class="sidebox__body">
+          <form method="post" enctype="multipart/form-data" action="{% url 'library:project_upload' slug=project.slug %}" class="form">
+            {% csrf_token %}
+            {{ upload_form.non_field_errors }}
+            <label>3MF file {{ upload_form.file }}</label>
+            <label>Notes (optional) {{ upload_form.notes }}</label>
+            <div class="form__actions">
+              <button type="submit">Upload</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="sidebox">
+        <div class="sidebox__title">README.md</div>
+        <div class="sidebox__body">
+          <form method="post" action="{% url 'library:project_readme' slug=project.slug %}" class="form">
+            {% csrf_token %}
+            {{ readme_form.non_field_errors }}
+            <label>Content {{ readme_form.readme }}</label>
+            <div class="form__actions">
+              <button type="submit">Save</button>
+            </div>
+            <div class="sidehint muted">Empty it to remove README.</div>
+          </form>
+        </div>
+      </div>
+    </aside>
+  </div>
 {% endblock %}
+

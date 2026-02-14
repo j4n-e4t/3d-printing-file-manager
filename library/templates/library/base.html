@@ -16,22 +16,27 @@
       <div class="container topbar__inner">
         <a class="brand" href="{% url 'library:dashboard' %}">3MF Library</a>
         <nav class="nav">
-          <a href="{% url 'library:project_list' %}">Projects</a>
-          <a href="{% url 'library:project_new' %}">New</a>
+          {% if request.user.is_authenticated %}
+            <a href="{% url 'library:project_list' %}">Projects</a>
+            <a href="{% url 'library:project_new' %}">New</a>
+            <a href="{% url 'library:groups' %}">Groups</a>
+          {% endif %}
           <span class="nav__spacer"></span>
-          <div class="user-menu" data-user-menu>
-            <button class="user-menu__button" type="button" aria-haspopup="true" aria-expanded="false" data-user-menu-button>
-              <span class="nav__user">{{ request.user.username }}</span>
-              <span class="user-menu__caret" aria-hidden="true">▾</span>
-            </button>
-            <div class="user-menu__dropdown" role="menu" data-user-menu-dropdown>
-              <a role="menuitem" href="{% url 'library:user_settings' %}">Settings</a>
-              {% if request.user.is_superuser %}
-                <a role="menuitem" href="/admin/">Admin</a>
-              {% endif %}
-              <a role="menuitem" href="{% url 'logout' %}">Logout</a>
+          {% if request.user.is_authenticated %}
+            <div class="user-menu" data-user-menu>
+              <button class="user-menu__button" type="button" aria-haspopup="true" aria-expanded="false" data-user-menu-button>
+                <span class="nav__user">{{ request.user.username }}</span>
+                <span class="user-menu__caret" aria-hidden="true">▾</span>
+              </button>
+              <div class="user-menu__dropdown" role="menu" data-user-menu-dropdown>
+                <a role="menuitem" href="{% url 'library:user_settings' %}">Settings</a>
+                {% if request.user.is_superuser %}
+                  <a role="menuitem" href="/admin/">Admin</a>
+                {% endif %}
+                <a role="menuitem" href="{% url 'logout' %}">Logout</a>
+              </div>
             </div>
-          </div>
+          {% endif %}
         </nav>
       </div>
     </header>

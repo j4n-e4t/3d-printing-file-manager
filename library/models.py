@@ -13,8 +13,27 @@ class UserLibrary(models.Model):
         return f"UserLibrary(user_id={self.user_id})"
 
 
+class ProjectGroup(models.Model):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="project_groups")
+    slug = models.SlugField(max_length=128)
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "slug"], name="uniq_group_owner_slug"),
+        ]
+        ordering = ["title", "slug"]
+
+    def __str__(self) -> str:
+        return f"{self.owner_id}:{self.slug}"
+
+
 class Project(models.Model):
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="projects")
+    group = models.ForeignKey(ProjectGroup, on_delete=models.SET_NULL, null=True, blank=True, related_name="projects")
     slug = models.SlugField(max_length=128)
     title = models.CharField(max_length=255)
     description = models.TextField(blank=True)
@@ -55,4 +74,3 @@ class ProjectVersion(models.Model):
 
     def __str__(self) -> str:
         return f"{self.project_id}@v{self.version_number}"
-

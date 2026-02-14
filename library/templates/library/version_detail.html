@@ -9,15 +9,6 @@
     <div class="pagehead__actions">
       <a class="button button--secondary" href="{% url 'library:project_detail' slug=project.slug %}">Back</a>
       <a class="button" href="{% url 'library:version_download' slug=project.slug version_number=version.version_number %}">Download</a>
-      {% if slicers %}
-        <span class="action-divider"></span>
-        {% for s in slicers %}
-          <form method="post" action="{% url 'library:version_open_in_slicer' slug=project.slug version_number=version.version_number slicer_id=s.slicer_id %}">
-            {% csrf_token %}
-            <button type="submit">{{ s.label }}</button>
-          </form>
-        {% endfor %}
-      {% endif %}
     </div>
   </div>
 
@@ -55,29 +46,22 @@
     const frame = document.getElementById("previewFrame");
     if (!frame) return;
 
-    // Replace thumbnail with a 3D canvas once mesh loads.
     const meshUrl = "{% url 'library:version_mesh' slug=project.slug version_number=version.version_number %}";
-
     const res = await fetch(meshUrl, { headers: { "Accept": "application/json" } });
     const data = await res.json().catch(() => null);
-    if (!res.ok || !data || !data.ok) {
-      // Keep the static thumbnail/fallback.
-      return;
-    }
+    if (!res.ok || !data || !data.ok) return;
 
     const { vertices, triangles } = data.mesh;
     if (!vertices?.length || !triangles?.length) return;
 
-    // Clear existing preview content (img/placeholder).
     frame.innerHTML = "";
-
     const canvas = document.createElement("canvas");
     canvas.className = "preview3d";
     frame.appendChild(canvas);
 
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0xFFFFFF, 1); // flat, solid background
+    renderer.setClearColor(0xFFFFFF, 1);
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
@@ -87,7 +71,6 @@
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
 
-    // Flat lighting: crisp but not glossy.
     scene.add(new THREE.AmbientLight(0xffffff, 0.6));
     const key = new THREE.DirectionalLight(0xffffff, 0.7);
     key.position.set(3, 4, 2);
@@ -112,7 +95,6 @@
     geom.setIndex(new THREE.BufferAttribute(idx, 1));
     geom.computeVertexNormals();
 
-    // Center + scale to fit.
     geom.computeBoundingBox();
     const box = geom.boundingBox;
     const size = new THREE.Vector3();
@@ -124,19 +106,11 @@
     const scale = 1.8 / maxDim;
     geom.scale(scale, scale, scale);
 
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0x0b5fff, // matches --accent
-      metalness: 0.0,
-      roughness: 0.9,
-    });
+    const mat = new THREE.MeshStandardMaterial({ color: 0x0b5fff, metalness: 0.0, roughness: 0.9 });
     const mesh = new THREE.Mesh(geom, mat);
     scene.add(mesh);
 
-    // Optional outline feel via wireframe overlay (still flat).
-    const wire = new THREE.Mesh(
-      geom,
-      new THREE.MeshBasicMaterial({ color: 0x141414, wireframe: true })
-    );
+    const wire = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ color: 0x141414, wireframe: true }));
     wire.renderOrder = 1;
     scene.add(wire);
 
@@ -160,3 +134,4 @@
     tick();
   </script>
 {% endblock %}
+

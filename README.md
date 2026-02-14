@@ -35,4 +35,5 @@ python manage.py scan_library --rebuild
 
 ## Notes
 - Files on disk under `LIBRARY_ROOT` are the source of truth.
+- A Project contains multiple CAD files, and each CAD file contains multiple versions.
 - DB is a cache/index and can be rebuilt via `scan_library`.

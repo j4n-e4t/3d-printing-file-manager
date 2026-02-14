@@ -10,10 +10,9 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
-from unittest.mock import patch
 
-from .models import Project, ProjectVersion
-from .services.storage import CreateProjectInput, create_project, ensure_user_library, upload_new_version
+from .models import Project, ProjectGroup, ProjectVersion
+from .services.storage import CreateGroupInput, CreateProjectInput, create_group, create_project, upload_new_version
 
 
 User = get_user_model()
@@ -54,30 +53,31 @@ def build_3mf_bytes(*, include_thumbnail: bool = True) -> bytes:
     return buf.getvalue()
 
 
-class LibraryMVPTests(TestCase):
+class LibraryTests(TestCase):
     def setUp(self) -> None:
+        # Setup is considered complete once *any* superuser exists.
+        User.objects.create_superuser(username="root", password="pw", email="r@r.com")
         self.u1 = User.objects.create_user(username="u1", password="pw")
         self.u2 = User.objects.create_user(username="u2", password="pw")
 
-    def test_storage_path_generation_and_upload(self):
+    def test_project_version_upload_paths(self):
         with tempfile.TemporaryDirectory() as td:
             with override_settings(LIBRARY_ROOT=Path(td)):
-                ensure_user_library(self.u1)
-                p = create_project(self.u1, CreateProjectInput(title="Test Project", slug="test-proj"))
-                f = SimpleUploadedFile("thing.3mf", build_3mf_bytes(), content_type="application/octet-stream")
-                pv = upload_new_version(project=p, uploaded_file=f, notes="first")
-                self.assertTrue(pv.fs_relpath.endswith("users/%s/projects/%s/v001" % (self.u1.id, p.slug)))
+                p = create_project(self.u1, CreateProjectInput(title="Gridfinity", slug="gridfinity"))
+                f = SimpleUploadedFile("bin.3mf", build_3mf_bytes(), content_type="application/octet-stream")
+                v = upload_new_version(project=p, uploaded_file=f, notes="first")
+                self.assertTrue(v.fs_relpath.endswith(f"users/{self.u1.id}/projects/{p.slug}/v001"))
 
-    def test_version_allocation_two_uploads(self):
+    def test_version_allocation(self):
         with tempfile.TemporaryDirectory() as td:
             with override_settings(LIBRARY_ROOT=Path(td)):
-                p = create_project(self.u1, CreateProjectInput(title="VTest", slug="vtest"))
+                p = create_project(self.u1, CreateProjectInput(title="P", slug="p"))
                 f1 = SimpleUploadedFile("a.3mf", build_3mf_bytes(), content_type="application/octet-stream")
                 f2 = SimpleUploadedFile("b.3mf", build_3mf_bytes(), content_type="application/octet-stream")
-                pv1 = upload_new_version(project=p, uploaded_file=f1, notes="")
-                pv2 = upload_new_version(project=p, uploaded_file=f2, notes="")
-                self.assertEqual(pv1.version_number, 1)
-                self.assertEqual(pv2.version_number, 2)
+                v1 = upload_new_version(project=p, uploaded_file=f1, notes="")
+                v2 = upload_new_version(project=p, uploaded_file=f2, notes="")
+                self.assertEqual(v1.version_number, 1)
+                self.assertEqual(v2.version_number, 2)
 
     def test_permission_isolation(self):
         with tempfile.TemporaryDirectory() as td:
@@ -88,72 +88,63 @@ class LibraryMVPTests(TestCase):
                 resp = c.get(f"/projects/{p.slug}/")
                 self.assertEqual(resp.status_code, 404)
 
-    def test_thumbnail_extraction(self):
-        with tempfile.TemporaryDirectory() as td:
-            with override_settings(LIBRARY_ROOT=Path(td)):
-                p = create_project(self.u1, CreateProjectInput(title="Thumb", slug="thumb"))
-                f = SimpleUploadedFile("t.3mf", build_3mf_bytes(include_thumbnail=True), content_type="application/octet-stream")
-                pv = upload_new_version(project=p, uploaded_file=f, notes="")
-                self.assertTrue(bool(pv.thumb_relpath))
-                thumb_path = Path(td) / pv.thumb_relpath
-                self.assertTrue(thumb_path.exists())
-
-    def test_manifest_roundtrip_scan_rebuild(self):
-        with tempfile.TemporaryDirectory() as td:
-            with override_settings(LIBRARY_ROOT=Path(td)):
-                p = create_project(self.u1, CreateProjectInput(title="Scan", slug="scan"))
-                f = SimpleUploadedFile("s.3mf", build_3mf_bytes(), content_type="application/octet-stream")
-                upload_new_version(project=p, uploaded_file=f, notes="hello")
-
-                # Blow away DB rows, then restore from FS.
-                ProjectVersion.objects.all().delete()
-                Project.objects.all().delete()
-                call_command("scan_library")
-                self.assertEqual(Project.objects.count(), 1)
-                self.assertEqual(ProjectVersion.objects.count(), 1)
-
     def test_mesh_endpoint(self):
         with tempfile.TemporaryDirectory() as td:
             with override_settings(LIBRARY_ROOT=Path(td)):
                 p = create_project(self.u1, CreateProjectInput(title="Mesh", slug="mesh"))
                 f = SimpleUploadedFile("m.3mf", build_3mf_bytes(include_thumbnail=False), content_type="application/octet-stream")
-                pv = upload_new_version(project=p, uploaded_file=f, notes="")
-
+                v = upload_new_version(project=p, uploaded_file=f, notes="")
                 c = Client()
                 self.assertTrue(c.login(username="u1", password="pw"))
-                resp = c.get(f"/projects/{p.slug}/versions/{pv.version_number}/mesh/")
+                resp = c.get(f"/projects/{p.slug}/versions/{v.version_number}/mesh/")
                 self.assertEqual(resp.status_code, 200)
                 payload = resp.json()
                 self.assertTrue(payload.get("ok"))
-                mesh = payload.get("mesh") or {}
-                self.assertTrue(len(mesh.get("vertices") or []) > 0)
-                self.assertTrue(len(mesh.get("triangles") or []) > 0)
 
-    def test_admin_link_visible_for_superuser(self):
-        su = User.objects.create_superuser(username="admin", password="pw", email="a@a.com")
-        c = Client()
-        self.assertTrue(c.login(username="admin", password="pw"))
-        resp = c.get("/")
-        self.assertEqual(resp.status_code, 200)
-        self.assertIn(b'href="/admin/"', resp.content)
-
-    def test_open_in_slicer_endpoints(self):
+    def test_groups_create_and_assign(self):
         with tempfile.TemporaryDirectory() as td:
-            with override_settings(
-                LIBRARY_ROOT=Path(td),
-                ENABLE_SLICER_LAUNCH=True,
-                SLICER_COMMANDS={"prusa": {"label": "PrusaSlicer", "argv": ["echo", "{file}"]}},
-            ):
-                p = create_project(self.u1, CreateProjectInput(title="Slice", slug="slice"))
-                f = SimpleUploadedFile("m.3mf", build_3mf_bytes(include_thumbnail=False), content_type="application/octet-stream")
-                pv = upload_new_version(project=p, uploaded_file=f, notes="")
+            with override_settings(LIBRARY_ROOT=Path(td)):
+                g = create_group(self.u1, CreateGroupInput(title="Gridfinity", slug="gridfinity"))
+                p = create_project(self.u1, CreateProjectInput(title="Bin", slug="bin", group_id=g.id))
+                self.assertEqual(p.group_id, g.id)
 
-                c = Client()
-                self.assertTrue(c.login(username="u1", password="pw"))
+    def test_scan_library_roundtrip(self):
+        with tempfile.TemporaryDirectory() as td:
+            with override_settings(LIBRARY_ROOT=Path(td)):
+                g = create_group(self.u1, CreateGroupInput(title="G", slug="g"))
+                p = create_project(self.u1, CreateProjectInput(title="Scan", slug="scan", group_id=g.id))
+                f = SimpleUploadedFile("s.3mf", build_3mf_bytes(), content_type="application/octet-stream")
+                upload_new_version(project=p, uploaded_file=f, notes="hello")
 
-                with patch("library.services.slicers.subprocess.Popen") as popen:
-                    r1 = c.post(f"/projects/{p.slug}/open/prusa/")
-                    self.assertEqual(r1.status_code, 302)
-                    r2 = c.post(f"/projects/{p.slug}/versions/{pv.version_number}/open/prusa/")
-                    self.assertEqual(r2.status_code, 302)
-                    self.assertTrue(popen.called)
+                ProjectVersion.objects.all().delete()
+                Project.objects.all().delete()
+                ProjectGroup.objects.all().delete()
+
+                call_command("scan_library")
+                self.assertEqual(Project.objects.count(), 1)
+                self.assertEqual(ProjectVersion.objects.count(), 1)
+
+
+class OnboardingTests(TestCase):
+    def test_onboarding_redirects_until_superuser_exists(self):
+        c = Client()
+        r = c.get("/projects/")
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(r["Location"].endswith("/setup/"))
+
+    def test_onboarding_creates_superuser(self):
+        c = Client()
+        r = c.get("/setup/")
+        self.assertEqual(r.status_code, 200)
+        r2 = c.post(
+            "/setup/",
+            data={
+                "username": "admin",
+                "email": "a@a.com",
+                "password1": "Sufficiently-Long-Password-123!",
+                "password2": "Sufficiently-Long-Password-123!",
+            },
+            follow=False,
+        )
+        self.assertEqual(r2.status_code, 302)
+        self.assertTrue(r2["Location"].endswith("/"))

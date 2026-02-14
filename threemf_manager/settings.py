@@ -11,9 +11,7 @@ https://docs.djangoproject.com/en/4.2/ref/settings/
 """
 
 from pathlib import Path
-import json
 import os
-import sys
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -58,6 +56,7 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
+    'library.middleware.SetupRequiredMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
@@ -140,47 +139,6 @@ LOGOUT_REDIRECT_URL = "/accounts/login/"
 # Filesystem-first library root. Use absolute path in production; relative is resolved from BASE_DIR.
 _lib_root = os.environ.get("LIBRARY_ROOT", "var/library")
 LIBRARY_ROOT = (BASE_DIR / _lib_root).resolve() if not os.path.isabs(_lib_root) else Path(_lib_root)
-
-# Launching native slicers is only meaningful when the server runs on the same machine
-# as the desktop apps. Disable in hosted environments.
-ENABLE_SLICER_LAUNCH = _env_bool("ENABLE_SLICER_LAUNCH", True)
-
-def _default_slicer_commands() -> dict:
-    # Command entries are argv templates; "{file}" is replaced with an absolute path.
-    if sys.platform == "darwin":
-        return {
-            "prusa": {"label": "PrusaSlicer", "argv": ["open", "-a", "PrusaSlicer", "{file}"]},
-            "orca": {"label": "OrcaSlicer", "argv": ["open", "-a", "OrcaSlicer", "{file}"]},
-            "bambu": {"label": "Bambu Studio", "argv": ["open", "-a", "Bambu Studio", "{file}"]},
-            "cura": {"label": "Ultimaker Cura", "argv": ["open", "-a", "Ultimaker Cura", "{file}"]},
-        }
-    if sys.platform.startswith("win"):
-        # Windows users should set SLICER_COMMANDS to point at their installed exe paths.
-        return {
-            "prusa": {"label": "PrusaSlicer", "argv": ["PrusaSlicer.exe", "{file}"]},
-            "orca": {"label": "OrcaSlicer", "argv": ["OrcaSlicer.exe", "{file}"]},
-            "bambu": {"label": "Bambu Studio", "argv": ["BambuStudio.exe", "{file}"]},
-            "cura": {"label": "Cura.exe", "argv": ["Cura.exe", "{file}"]},
-        }
-    # Linux defaults assume slicers are on PATH.
-    return {
-        "prusa": {"label": "PrusaSlicer", "argv": ["prusa-slicer", "{file}"]},
-        "orca": {"label": "OrcaSlicer", "argv": ["orca-slicer", "{file}"]},
-        "bambu": {"label": "Bambu Studio", "argv": ["bambu-studio", "{file}"]},
-        "cura": {"label": "Cura", "argv": ["cura", "{file}"]},
-    }
-
-
-_slicer_env = os.environ.get("SLICER_COMMANDS", "").strip()
-if _slicer_env:
-    # JSON object:
-    # {
-    #   "prusa": {"label": "PrusaSlicer", "argv": ["open","-a","PrusaSlicer","{file}"]},
-    #   ...
-    # }
-    SLICER_COMMANDS = json.loads(_slicer_env)
-else:
-    SLICER_COMMANDS = _default_slicer_commands()
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/4.2/ref/settings/#default-auto-field

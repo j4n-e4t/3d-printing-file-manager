@@ -3,12 +3,11 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from library.models import Project, ProjectVersion
+from library.models import Project, ProjectGroup, ProjectVersion
 from library.services.storage import ensure_user_library, get_library_root, read_json
 
 
@@ -38,18 +37,20 @@ class Command(BaseCommand):
                 if user_id is not None:
                     ProjectVersion.objects.filter(project__owner_id=user_id).delete()
                     Project.objects.filter(owner_id=user_id).delete()
+                    ProjectGroup.objects.filter(owner_id=user_id).delete()
                     self.stdout.write(self.style.WARNING(f"Deleted DB rows for user_id={user_id}"))
                 else:
                     ProjectVersion.objects.all().delete()
                     Project.objects.all().delete()
-                    self.stdout.write(self.style.WARNING("Deleted all Project/ProjectVersion rows"))
+                    ProjectGroup.objects.all().delete()
+                    self.stdout.write(self.style.WARNING("Deleted all Project/ProjectVersion/ProjectGroup rows"))
 
-        user_glob = [root / "users" / str(user_id)] if user_id is not None else list((root / "users").glob("*"))
+        user_dirs = [root / "users" / str(user_id)] if user_id is not None else list((root / "users").glob("*"))
         scanned_projects = 0
         scanned_versions = 0
 
-        for udir in user_glob:
-            if not udir.exists() or not udir.is_dir():
+        for udir in user_dirs:
+            if not udir.is_dir():
                 continue
             try:
                 uid = int(udir.name)
@@ -70,38 +71,38 @@ class Command(BaseCommand):
             for pdir in projects_dir.glob("*"):
                 if not pdir.is_dir():
                     continue
-                project_manifest = pdir / "project.json"
-                if not project_manifest.exists():
+                pmanifest = pdir / "project.json"
+                if not pmanifest.exists():
                     continue
                 try:
-                    pjson = read_json(project_manifest)
+                    pjson = read_json(pmanifest)
                 except Exception as e:
-                    self.stdout.write(self.style.WARNING(f"Bad project.json at {project_manifest}: {e}"))
+                    self.stdout.write(self.style.WARNING(f"Bad project.json at {pmanifest}: {e}"))
                     continue
 
                 slug = pjson.get("slug") or pdir.name
                 title = pjson.get("title") or slug
                 description = pjson.get("description") or ""
                 tags = pjson.get("tags") or ""
+                group_slug = pjson.get("group_slug")
+
+                group = None
+                if group_slug:
+                    group, _ = ProjectGroup.objects.get_or_create(owner=user, slug=group_slug, defaults={"title": group_slug, "description": ""})
 
                 project, created = Project.objects.get_or_create(
                     owner=user,
                     slug=slug,
-                    defaults={"title": title, "description": description, "tags": tags},
+                    defaults={"group": group, "title": title, "description": description, "tags": tags},
                 )
                 if not created:
                     dirty = False
-                    if project.title != title:
-                        project.title = title
-                        dirty = True
-                    if project.description != description:
-                        project.description = description
-                        dirty = True
-                    if project.tags != tags:
-                        project.tags = tags
-                        dirty = True
+                    for field, val in [("title", title), ("description", description), ("tags", tags), ("group", group)]:
+                        if getattr(project, field) != val:
+                            setattr(project, field, val)
+                            dirty = True
                     if dirty:
-                        project.save(update_fields=["title", "description", "tags", "updated_at"])
+                        project.save(update_fields=["title", "description", "tags", "group", "updated_at"])
 
                 scanned_projects += 1
 
@@ -125,9 +126,7 @@ class Command(BaseCommand):
                     notes = vjson.get("notes") or ""
                     extracted = vjson.get("extracted") or {}
 
-                    fs_relpath = str(
-                        Path("users") / str(uid) / "projects" / slug / vdir.name
-                    )
+                    fs_relpath = str(Path("users") / str(uid) / "projects" / slug / vdir.name)
                     thumb_filename = vjson.get("thumbnail_filename") or ""
                     thumb_relpath = str(Path(fs_relpath) / thumb_filename) if thumb_filename else ""
 
@@ -180,10 +179,7 @@ class Command(BaseCommand):
 
                         actual = compute_sha256(model_path)
                         if actual != sha256:
-                            self.stdout.write(
-                                self.style.WARNING(
-                                    f"Hash mismatch for {model_path}: manifest={sha256} actual={actual}"
-                                )
-                            )
+                            self.stdout.write(self.style.WARNING(f"Hash mismatch for {model_path}: manifest={sha256} actual={actual}"))
 
         self.stdout.write(self.style.SUCCESS(f"Scan complete: projects={scanned_projects} versions={scanned_versions}"))
+

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Setup | 3MF Library</title>
+    {% load static %}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600..900&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="{% static 'library/app.css' %}" />
+  </head>
+  <body class="auth">
+    <main class="auth__card">
+      <h1>3MF Library</h1>
+      <p class="muted">Initial setup: create the first superuser</p>
+
+      <form method="post" class="form">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        <label>Username {{ form.username }}</label>
+        <label>Email (optional) {{ form.email }}</label>
+        <label>Password {{ form.password1 }}</label>
+        <label>Confirm password {{ form.password2 }}</label>
+        <div class="form__actions">
+          <button type="submit">Create admin</button>
+        </div>
+      </form>
+
+      <p class="muted">
+        After setup, you can create additional users in <span class="mono">/admin/</span>.
+      </p>
+    </main>
+  </body>
+</html>
+

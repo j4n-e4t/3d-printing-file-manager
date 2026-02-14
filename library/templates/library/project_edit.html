@@ -9,6 +9,7 @@
   <form method="post" class="form">
     {% csrf_token %}
     {{ form.non_field_errors }}
+    <label>Group {{ form.group_id }}</label>
     <label>Title {{ form.title }}</label>
     <label>Description {{ form.description }}</label>
     <label>Tags {{ form.tags }}</label>
@@ -18,4 +19,3 @@
     </div>
   </form>
 {% endblock %}
-
