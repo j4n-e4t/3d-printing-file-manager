@@ -10,13 +10,13 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from .forms import (
     GroupCreateForm,
     ProjectCreateForm,
     ProjectEditForm,
-    ProjectReadmeForm,
     SetupSuperuserForm,
     UserSettingsForm,
     VersionUploadForm,
@@ -32,13 +32,15 @@ from .services.storage import (
     ensure_user_library,
     get_latest_version_for_project,
     get_library_root,
-    project_readme_path,
     update_project_manifest,
     upload_new_version,
 )
 
 
 User = get_user_model()
+
+def _is_htmx(request: HttpRequest) -> bool:
+    return (request.headers.get("HX-Request") or "").lower() == "true"
 
 
 def _abs_from_rel(relpath: str) -> Path:
@@ -90,22 +92,6 @@ def setup(request: HttpRequest) -> HttpResponse:
 def dashboard(request: HttpRequest) -> HttpResponse:
     ensure_user_library(request.user)
     q = (request.GET.get("q") or "").strip()
-    projects = Project.objects.filter(owner=request.user)
-    if q:
-        projects = projects.filter(
-            Q(title__icontains=q)
-            | Q(tags__icontains=q)
-            | Q(versions__notes__icontains=q)
-            | Q(versions__original_filename__icontains=q)
-        ).distinct()
-    recent = projects.order_by("-updated_at")[:12]
-    return render(request, "library/dashboard.html", {"q": q, "recent_projects": recent})
-
-
-@login_required
-def project_list(request: HttpRequest) -> HttpResponse:
-    ensure_user_library(request.user)
-    q = (request.GET.get("q") or "").strip()
     group = (request.GET.get("group") or "").strip()
     projects = Project.objects.filter(owner=request.user).select_related("group")
     if group:
@@ -117,8 +103,19 @@ def project_list(request: HttpRequest) -> HttpResponse:
             | Q(versions__notes__icontains=q)
             | Q(versions__original_filename__icontains=q)
         ).distinct()
+    projects = projects.order_by("-updated_at", "slug")
     groups = ProjectGroup.objects.filter(owner=request.user).order_by("title", "slug")
-    return render(request, "library/project_list.html", {"projects": projects, "q": q, "groups": groups, "group": group})
+    return render(request, "library/dashboard.html", {"q": q, "projects": projects, "groups": groups, "group": group})
+
+
+@login_required
+def project_list(request: HttpRequest) -> HttpResponse:
+    # Alias of the homepage listing.
+    qs = request.META.get("QUERY_STRING") or ""
+    url = reverse("library:dashboard")
+    if qs:
+        url = f"{url}?{qs}"
+    return redirect(url)
 
 
 @login_required
@@ -175,7 +172,6 @@ def project_new(request: HttpRequest) -> HttpResponse:
         if form.is_valid():
             inp = CreateProjectInput(
                 title=form.cleaned_data["title"],
-                slug=form.cleaned_data.get("slug") or None,
                 description=form.cleaned_data.get("description") or "",
                 tags=form.cleaned_data.get("tags") or "",
                 group_id=form.cleaned_data.get("group_id") or None,
@@ -184,7 +180,7 @@ def project_new(request: HttpRequest) -> HttpResponse:
                 project = create_project(request.user, inp)
                 # Optional initial upload.
                 if form.cleaned_data.get("file"):
-                    v = upload_new_version(project=project, uploaded_file=form.cleaned_data["file"], notes=form.cleaned_data.get("notes") or "")
+                    v = upload_new_version(project=project, uploaded_file=form.cleaned_data["file"], notes="")
                     messages.success(request, f"Project created and uploaded v{v.version_number:03d}.")
                 else:
                     messages.success(request, "Project created.")
@@ -204,10 +200,6 @@ def project_detail(request: HttpRequest, slug: str) -> HttpResponse:
     latest_version = versions_qs.first()
     versions = versions_qs[:50]
     version_count = versions_qs.count()
-
-    rp = project_readme_path(project.owner, project.slug)
-    readme_text = rp.read_text(encoding="utf-8") if rp.exists() else ""
-    readme_form = ProjectReadmeForm(initial={"readme": readme_text})
     upload_form = VersionUploadForm()
     return render(
         request,
@@ -217,8 +209,6 @@ def project_detail(request: HttpRequest, slug: str) -> HttpResponse:
             "latest_version": latest_version,
             "versions": versions,
             "version_count": version_count,
-            "readme_text": readme_text,
-            "readme_form": readme_form,
             "upload_form": upload_form,
         },
     )
@@ -266,31 +256,47 @@ def project_delete(request: HttpRequest, slug: str) -> HttpResponse:
     except Exception as e:
         messages.error(request, f"Failed to delete project: {e}")
         return redirect("library:project_detail", slug=slug)
-    return redirect("library:project_list")
+    return redirect("library:dashboard")
 
 
 @login_required
-@require_http_methods(["POST"])
-def project_readme(request: HttpRequest, slug: str) -> HttpResponse:
+@require_http_methods(["GET", "POST"])
+def project_upload_modal(request: HttpRequest, slug: str) -> HttpResponse:
+    """
+    HTMX modal for uploading a new version.
+    """
     ensure_user_library(request.user)
     project = _get_owned_project(request, slug)
-    form = ProjectReadmeForm(request.POST)
+
+    if request.method == "GET":
+        if not _is_htmx(request):
+            return redirect("library:project_detail", slug=project.slug)
+        form = VersionUploadForm()
+        return render(request, "library/partials/upload_modal.html", {"project": project, "form": form})
+
+    form = VersionUploadForm(request.POST, request.FILES)
     if not form.is_valid():
-        messages.error(request, "Invalid README.")
+        if _is_htmx(request):
+            return render(request, "library/partials/upload_modal.html", {"project": project, "form": form}, status=422)
+        messages.error(request, "Fix the upload form errors.")
         return redirect("library:project_detail", slug=project.slug)
 
-    raw = form.cleaned_data.get("readme") or ""
-    text = raw.rstrip() + "\n" if raw.strip() else ""
-    p = project_readme_path(project.owner, project.slug)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    if text:
-        p.write_text(text, encoding="utf-8")
-        messages.success(request, "README saved.")
-    else:
-        if p.exists():
-            p.unlink()
-        messages.success(request, "README removed.")
-    return redirect("library:project_detail", slug=project.slug)
+    try:
+        v = upload_new_version(project=project, uploaded_file=form.cleaned_data["file"], notes=form.cleaned_data.get("notes") or "")
+        messages.success(request, f"Uploaded v{v.version_number:03d}.")
+    except Exception as e:
+        form.add_error(None, f"Upload failed: {e}")
+        if _is_htmx(request):
+            return render(request, "library/partials/upload_modal.html", {"project": project, "form": form}, status=422)
+        messages.error(request, f"Upload failed: {e}")
+        return redirect("library:project_detail", slug=project.slug)
+
+    url = reverse("library:project_detail", kwargs={"slug": project.slug})
+    if _is_htmx(request):
+        resp = HttpResponse("")
+        resp["HX-Redirect"] = url
+        return resp
+    return redirect(url)
 
 
 @login_required

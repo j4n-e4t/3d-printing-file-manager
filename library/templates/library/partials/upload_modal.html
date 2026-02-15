@@ -1,0 +1,36 @@
+<div class="modal" role="dialog" aria-modal="true" aria-labelledby="upload-title">
+  <div class="modal__overlay" data-modal-overlay></div>
+  <div class="modal__dialog">
+    <div class="modal__header">
+      <div>
+        <div class="modal__kicker mono">projects/{{ project.slug }}</div>
+        <div class="modal__title" id="upload-title">Upload new version</div>
+        <div class="modal__sub muted">{{ project.title }}</div>
+      </div>
+      <button type="button" class="modal__x" data-modal-close aria-label="Close">×</button>
+    </div>
+
+    <div class="modal__body">
+      <form
+        method="post"
+        enctype="multipart/form-data"
+        action="{% url 'library:project_upload_modal' slug=project.slug %}"
+        class="form"
+        hx-post="{% url 'library:project_upload_modal' slug=project.slug %}"
+        hx-encoding="multipart/form-data"
+        hx-target="#modal-root"
+        hx-swap="innerHTML"
+      >
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        <label>3MF file {{ form.file }}</label>
+        <label>Notes (optional) {{ form.notes }}</label>
+        <div class="form__actions">
+          <button type="submit">Upload</button>
+          <button type="button" class="button button--secondary" data-modal-close>Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+

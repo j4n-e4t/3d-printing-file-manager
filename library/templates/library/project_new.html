@@ -1,5 +1,5 @@
 {% extends "library/base.html" %}
-{% block title %}New Project | 3MF Library{% endblock %}
+{% block title %}New Project{% endblock %}
 {% block content %}
   <div class="pagehead">
     <h1>New Project</h1>
@@ -10,14 +10,12 @@
     {{ form.non_field_errors }}
     <label>Group {{ form.group_id }}</label>
     <label>Title {{ form.title }}</label>
-    <label>Slug (optional) {{ form.slug }}</label>
     <label>Description {{ form.description }}</label>
     <label>Tags {{ form.tags }}</label>
     <label>Initial 3MF (optional) {{ form.file }}</label>
-    <label>Initial notes (optional) {{ form.notes }}</label>
     <div class="form__actions">
       <button type="submit">Create</button>
-      <a class="button button--secondary" href="{% url 'library:project_list' %}">Cancel</a>
+      <a class="button button--secondary" href="{% url 'library:dashboard' %}">Cancel</a>
     </div>
   </form>
 {% endblock %}

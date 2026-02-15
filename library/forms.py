@@ -13,23 +13,12 @@ class UserSettingsForm(forms.Form):
     first_name = forms.CharField(max_length=150, required=False)
     last_name = forms.CharField(max_length=150, required=False)
 
-
-class ProjectReadmeForm(forms.Form):
-    readme = forms.CharField(
-        required=False,
-        widget=forms.Textarea(attrs={"rows": 14, "placeholder": "# README\n\nNotes, printer settings, links…"}),
-        help_text="Stored on disk as README.md in the project folder.",
-    )
-
-
 class ProjectCreateForm(forms.Form):
     title = forms.CharField(max_length=255)
     group_id = forms.ChoiceField(required=False)
-    slug = forms.SlugField(max_length=128, required=False, help_text="Optional. Defaults to a slugified title.")
     description = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 4}))
     tags = forms.CharField(required=False, help_text="Comma-separated tags.")
     file = forms.FileField(required=False)
-    notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 4}))
 
     def __init__(self, *args, groups=None, **kwargs):
         super().__init__(*args, **kwargs)

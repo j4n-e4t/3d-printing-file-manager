@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{% block title %}3MF Library{% endblock %}</title>
+    <title>{% block title %}Library{% endblock %}</title>
     {% load static %}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,36 +12,22 @@
     <script src="https://unpkg.com/htmx.org@1.9.12"></script>
   </head>
   <body>
-    <header class="topbar">
-      <div class="container topbar__inner">
-        <a class="brand" href="{% url 'library:dashboard' %}">3MF Library</a>
-        <nav class="nav">
-          {% if request.user.is_authenticated %}
-            <a href="{% url 'library:project_list' %}">Projects</a>
-            <a href="{% url 'library:project_new' %}">New</a>
-            <a href="{% url 'library:groups' %}">Groups</a>
-          {% endif %}
-          <span class="nav__spacer"></span>
-          {% if request.user.is_authenticated %}
-            <div class="user-menu" data-user-menu>
-              <button class="user-menu__button" type="button" aria-haspopup="true" aria-expanded="false" data-user-menu-button>
-                <span class="nav__user">{{ request.user.username }}</span>
-                <span class="user-menu__caret" aria-hidden="true">▾</span>
-              </button>
-              <div class="user-menu__dropdown" role="menu" data-user-menu-dropdown>
-                <a role="menuitem" href="{% url 'library:user_settings' %}">Settings</a>
-                {% if request.user.is_superuser %}
-                  <a role="menuitem" href="/admin/">Admin</a>
-                {% endif %}
-                <a role="menuitem" href="{% url 'logout' %}">Logout</a>
-              </div>
-            </div>
-          {% endif %}
-        </nav>
-      </div>
-    </header>
-
     <main class="container">
+      {% block inbar %}
+        {% if request.user.is_authenticated %}
+          <div class="inbar">
+            <a class="home-mark" href="{% url 'library:dashboard' %}" aria-label="Home">
+              <span class="sr-only">Home</span>
+              <svg class="home-mark__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M3 10.5 12 3l9 7.5v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1v-10Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+              </svg>
+            </a>
+            <span class="inbar__spacer"></span>
+            {% include "library/partials/user_menu.html" %}
+          </div>
+        {% endif %}
+      {% endblock %}
+
       {% if messages %}
         <div class="messages">
           {% for message in messages %}
@@ -52,39 +38,73 @@
       {% block content %}{% endblock %}
     </main>
 
+    <div id="modal-root" class="modal-root" aria-live="polite"></div>
+
     <script>
       (function () {
-        const root = document.querySelector("[data-user-menu]");
-        if (!root) return;
-        const btn = root.querySelector("[data-user-menu-button]");
-        const dd = root.querySelector("[data-user-menu-dropdown]");
-        if (!btn || !dd) return;
+        const roots = Array.from(document.querySelectorAll("[data-user-menu]"));
+        if (!roots.length) return;
 
-        function close() {
-          dd.dataset.open = "0";
-          btn.setAttribute("aria-expanded", "false");
+        function init(root) {
+          const btn = root.querySelector("[data-user-menu-button]");
+          const dd = root.querySelector("[data-user-menu-dropdown]");
+          if (!btn || !dd) return;
+
+          function close() {
+            dd.dataset.open = "0";
+            btn.setAttribute("aria-expanded", "false");
+          }
+
+          function open() {
+            dd.dataset.open = "1";
+            btn.setAttribute("aria-expanded", "true");
+          }
+
+          btn.addEventListener("click", () => {
+            const isOpen = dd.dataset.open === "1";
+            if (isOpen) close();
+            else open();
+          });
+
+          document.addEventListener("click", (e) => {
+            if (!root.contains(e.target)) close();
+          });
+
+          document.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") close();
+          });
+
+          close();
         }
 
-        function open() {
-          dd.dataset.open = "1";
-          btn.setAttribute("aria-expanded", "true");
-        }
+        for (const r of roots) init(r);
+      })();
+    </script>
 
-        btn.addEventListener("click", () => {
-          const isOpen = dd.dataset.open === "1";
-          if (isOpen) close();
-          else open();
-        });
+    <script>
+      (function () {
+        const modalRoot = document.getElementById("modal-root");
+        if (!modalRoot) return;
+
+        function closeModal() {
+          modalRoot.innerHTML = "";
+        }
 
         document.addEventListener("click", (e) => {
-          if (!root.contains(e.target)) close();
+          const t = e.target;
+          if (!(t instanceof Element)) return;
+          if (t.matches("[data-modal-overlay], [data-modal-close]")) closeModal();
         });
 
         document.addEventListener("keydown", (e) => {
-          if (e.key === "Escape") close();
+          if (e.key === "Escape") closeModal();
         });
 
-        close();
+        document.body.addEventListener("htmx:afterSwap", (e) => {
+          if (e.target !== modalRoot) return;
+          const first = modalRoot.querySelector("input, textarea, select, button");
+          if (first && typeof first.focus === "function") first.focus();
+        });
       })();
     </script>
   </body>

@@ -1,5 +1,5 @@
 {% extends "library/base.html" %}
-{% block title %}{{ project.title }} v{{ version.version_number|stringformat:"03d" }} | 3MF Library{% endblock %}
+{% block title %}{{ project.title }} v{{ version.version_number|stringformat:"03d" }}{% endblock %}
 {% block content %}
   <div class="pagehead">
     <div>
@@ -134,4 +134,3 @@
     tick();
   </script>
 {% endblock %}
-

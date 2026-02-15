@@ -54,10 +54,6 @@ def project_manifest_path(user: User, project_slug: str) -> Path:
     return project_dir(user, project_slug) / "project.json"
 
 
-def project_readme_path(user: User, project_slug: str) -> Path:
-    return project_dir(user, project_slug) / "README.md"
-
-
 def version_folder_name(version_number: int) -> str:
     return f"v{version_number:03d}"
 
@@ -274,4 +270,3 @@ def upload_new_version(
     project.save(update_fields=["updated_at"])
     update_project_manifest(project)
     return v
-
