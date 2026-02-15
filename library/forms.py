@@ -54,9 +54,38 @@ class ProjectEditForm(forms.Form):
 
 
 class VersionUploadForm(forms.Form):
-    file_3mf = forms.FileField()
-    file_stl = forms.FileField(required=False)
+    version = forms.CharField(
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "auto"}),
+        help_text="Optional. Examples: 12 or 1.2.3 or 1.2.3-alpha.1",
+    )
+    file_3mf = forms.FileField(widget=forms.ClearableFileInput(attrs={"accept": ".3mf"}))
+    file_stl = forms.FileField(required=False, widget=forms.ClearableFileInput(attrs={"accept": ".stl"}))
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 4}))
+
+    def clean_version(self):
+        raw = (self.cleaned_data.get("version") or "").strip()
+        if not raw or raw.lower() == "auto":
+            return ""
+
+        # Accept a plain integer override or SemVer-ish strings (optionally prefixed with "v").
+        if raw.isdigit():
+            if int(raw) < 1:
+                raise forms.ValidationError("Version must be >= 1.")
+            return raw
+
+        s = raw[1:] if raw.lower().startswith("v") else raw
+        # Intentionally permissive SemVer validation (supports prerelease/build metadata).
+        import re
+
+        semver_re = re.compile(
+            r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+            r"(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
+            r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
+        )
+        if not semver_re.match(s):
+            raise forms.ValidationError("Enter an integer (e.g. 12) or SemVer (e.g. 1.2.3, 1.2.3-alpha.1).")
+        return s
 
     def clean_file_3mf(self):
         f = self.cleaned_data["file_3mf"]

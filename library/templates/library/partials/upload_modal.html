@@ -23,9 +23,26 @@
       >
         {% csrf_token %}
         {{ form.non_field_errors }}
-        <label>3MF file {{ form.file_3mf }}</label>
-        <label>STL file (optional) {{ form.file_stl }}</label>
-        <label>Notes (optional) {{ form.notes }}</label>
+        <label>
+          Version (optional)
+          {{ form.version }}
+          {{ form.version.errors }}
+        </label>
+        <label>
+          3MF file
+          {{ form.file_3mf }}
+          {{ form.file_3mf.errors }}
+        </label>
+        <label>
+          STL file (optional)
+          {{ form.file_stl }}
+          {{ form.file_stl.errors }}
+        </label>
+        <label>
+          Notes (optional)
+          {{ form.notes }}
+          {{ form.notes.errors }}
+        </label>
         <div class="form__actions">
           <button type="submit">Upload</button>
           <button type="button" class="button button--secondary" data-modal-close>Cancel</button>

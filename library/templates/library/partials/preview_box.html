@@ -1,0 +1,14 @@
+{# Reusable preview sidebox. Expects: title, frame_id, img_url (optional), img_ts (optional), alt (optional). #}
+<div class="sidebox">
+  <div class="sidebox__title">{{ title }}</div>
+  <div class="sidebox__body" style="padding:0;">
+    <div class="previewbox" id="{{ frame_id }}">
+      {% if img_url %}
+        <img alt="{{ alt|default:'preview' }}" src="{{ img_url }}{% if img_ts %}?_ts={{ img_ts }}{% endif %}" />
+      {% else %}
+        <div class="preview-empty" aria-hidden="true"></div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+

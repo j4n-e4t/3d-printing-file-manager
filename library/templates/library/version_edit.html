@@ -1,9 +1,9 @@
 {% extends "library/base.html" %}
-{% block title %}Edit {{ project.title }} v{{ version.version_number|stringformat:"03d" }}{% endblock %}
+{% block title %}Edit {{ project.title }} {{ version.display_version }}{% endblock %}
 {% block content %}
   <div class="pagehead">
     <div>
-      <h1>Edit v{{ version.version_number|stringformat:"03d" }}</h1>
+      <h1>Edit {{ version.display_version }}</h1>
       <div class="muted">{{ project.title }}</div>
     </div>
     <div class="pagehead__actions">
@@ -46,4 +46,3 @@
     </form>
   </div>
 {% endblock %}
-

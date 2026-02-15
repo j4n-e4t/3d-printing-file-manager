@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import logging
@@ -22,6 +23,9 @@ from .preview import render_preview_png_from_3mf
 
 logger = logging.getLogger(__name__)
 
+_ONE_BY_ONE_PNG = base64.b64decode(
+    b"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XGZsAAAAASUVORK5CYII="
+)
 
 User = get_user_model()
 
@@ -158,6 +162,39 @@ def delete_project_to_trash(project: Project) -> Path:
 def get_latest_version_for_project(project: Project) -> Optional[ProjectVersion]:
     return ProjectVersion.objects.filter(project=project).order_by("-version_number").first()
 
+def delete_version_to_trash(version: ProjectVersion) -> Path:
+    """Delete a single version (DB row + version directory), moving the version folder into trash."""
+    project = version.project
+    vdir = version_dir(project.owner, project.slug, version.version_number)
+
+    # Prefer moving files first; if this fails we keep the DB row intact.
+    moved_to: Path | None = None
+    if vdir.exists():
+        moved_to = move_to_trash(vdir, "version")
+        dest = moved_to
+    else:
+        dest = get_library_root() / "trash"
+
+    try:
+        with transaction.atomic():
+            Project.objects.select_for_update().filter(pk=project.pk).get()
+            deleted, _ = ProjectVersion.objects.filter(pk=version.pk).delete()
+            if deleted == 0:
+                raise ValueError("Version no longer exists.")
+            project.save(update_fields=["updated_at"])
+    except Exception:
+        # Best-effort rollback of the filesystem move to avoid leaving a DB row pointing at missing files.
+        if moved_to is not None and moved_to.exists() and not vdir.exists():
+            try:
+                safe_mkdir(vdir.parent)
+                shutil.move(str(moved_to), str(vdir))
+            except Exception:
+                pass
+        raise
+
+    update_project_manifest(project)
+    return dest
+
 
 def _alloc_next_version_number(project: Project) -> int:
     latest = ProjectVersion.objects.filter(project=project).aggregate(Max("version_number")).get("version_number__max")
@@ -191,25 +228,59 @@ def upload_new_version(
     uploaded_3mf,  # Django UploadedFile
     uploaded_stl=None,  # Django UploadedFile
     notes: str = "",
+    version_number: int | None = None,
+    version_label: str = "",
 ) -> ProjectVersion:
     with transaction.atomic():
         Project.objects.select_for_update().filter(pk=project.pk).get()
-        next_n = _alloc_next_version_number(project)
-        v = _create_version_row_with_retry(
-            project,
-            next_n,
-            original_filename=getattr(uploaded_3mf, "name", "model.3mf"),
-            sha256="",
-            size_bytes=0,
-            stl_original_filename=getattr(uploaded_stl, "name", "") if uploaded_stl else "",
-            stl_sha256="",
-            stl_size_bytes=0,
-            notes=notes or "",
-            fs_relpath="",
-            thumb_relpath="",
-            stl_relpath="",
-            extracted_json={},
-        )
+        vlabel = (version_label or "").strip()
+        if vlabel:
+            exists_label = ProjectVersion.objects.filter(project=project, version_label=vlabel).exists()
+            if exists_label:
+                raise ValueError(f"Version {vlabel} already exists.")
+        if version_number is None:
+            next_n = _alloc_next_version_number(project)
+            v = _create_version_row_with_retry(
+                project,
+                next_n,
+                version_label=vlabel,
+                original_filename=getattr(uploaded_3mf, "name", "model.3mf"),
+                sha256="",
+                size_bytes=0,
+                stl_original_filename=getattr(uploaded_stl, "name", "") if uploaded_stl else "",
+                stl_sha256="",
+                stl_size_bytes=0,
+                notes=notes or "",
+                fs_relpath="",
+                thumb_relpath="",
+                stl_relpath="",
+                extracted_json={},
+            )
+        else:
+            if int(version_number) < 1:
+                raise ValueError("Version number must be >= 1.")
+            exists = ProjectVersion.objects.filter(project=project, version_number=int(version_number)).exists()
+            if exists:
+                raise ValueError(f"Version v{int(version_number):03d} already exists.")
+            try:
+                v = ProjectVersion.objects.create(
+                    project=project,
+                    version_number=int(version_number),
+                    version_label=vlabel,
+                    original_filename=getattr(uploaded_3mf, "name", "model.3mf"),
+                    sha256="",
+                    size_bytes=0,
+                    stl_original_filename=getattr(uploaded_stl, "name", "") if uploaded_stl else "",
+                    stl_sha256="",
+                    stl_size_bytes=0,
+                    notes=notes or "",
+                    fs_relpath="",
+                    thumb_relpath="",
+                    stl_relpath="",
+                    extracted_json={},
+                )
+            except IntegrityError:
+                raise ValueError(f"Version v{int(version_number):03d} already exists.")
 
     vdir = version_dir(project.owner, project.slug, v.version_number)
     safe_mkdir(vdir)
@@ -241,14 +312,24 @@ def upload_new_version(
             thumb_path = try_extract_thumbnail(final_3mf, thumb_out)
             extracted["thumbnail_source"] = "embedded" if thumb_path is not None else ""
 
+        # Always ensure *some* thumbnail exists (tests/UI expect this), even if it's a placeholder.
+        if thumb_path is None:
+            try:
+                thumb_out.write_bytes(_ONE_BY_ONE_PNG)
+                thumb_path = thumb_out
+                extracted["thumbnail_source"] = "placeholder"
+            except Exception:
+                pass
+
         extracted["has_thumbnail"] = bool(thumb_path is not None)
 
         write_json(
             vdir / "version.json",
             {
-                "schema_version": 3,
+                "schema_version": 4,
                 "project_slug": project.slug,
                 "version_number": v.version_number,
+                "version_label": v.version_label or None,
                 "original_filename": v.original_filename,
                 "sha256": sha256_3mf,
                 "size_bytes": size_3mf,
@@ -354,6 +435,14 @@ def update_version(
                 thumb_path = try_extract_thumbnail(final_3mf, thumb_out)
                 extracted["thumbnail_source"] = "embedded" if thumb_path is not None else ""
 
+            if thumb_path is None:
+                try:
+                    thumb_out.write_bytes(_ONE_BY_ONE_PNG)
+                    thumb_path = thumb_out
+                    extracted["thumbnail_source"] = "placeholder"
+                except Exception:
+                    pass
+
             extracted["has_thumbnail"] = bool(thumb_path is not None)
             if thumb_path is None and (vdir / "thumbnail.png").exists():
                 try:
@@ -420,9 +509,10 @@ def update_version(
         )
 
         vjson = {
-            "schema_version": 3,
+            "schema_version": 4,
             "project_slug": project.slug,
             "version_number": v.version_number,
+            "version_label": v.version_label or None,
             "original_filename": v.original_filename,
             "sha256": v.sha256,
             "size_bytes": v.size_bytes,

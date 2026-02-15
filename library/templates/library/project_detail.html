@@ -50,37 +50,34 @@
           </form>
         </div>
       </div>
-      <div class="repohead__meta">
-        {% if project.tags %}<span class="chip">{{ project.tags }}</span>{% endif %}
-        {% if project.description %}<span class="muted">{{ project.description }}</span>{% endif %}
-      </div>
+      {% if project.tags or project.description %}
+        <div class="repohead__meta">
+          {% if project.tags %}<span class="chip">{{ project.tags }}</span>{% endif %}
+          {% if project.description %}<span class="muted">{{ project.description }}</span>{% endif %}
+        </div>
+      {% endif %}
     </div>
   </div>
 
-  <div class="repo">
+  <div class="repo repo--project-detail">
     <aside class="repo__side">
-      <div class="sidebox">
-        <div class="sidebox__title">Preview</div>
-        <div class="sidebox__body" style="padding:0;">
-          <div class="previewbox" id="latestPreviewFrame">
-            {% if latest_version and latest_version.thumb_relpath %}
-              <img alt="preview" src="{% url 'library:version_thumbnail' slug=project.slug version_number=latest_version.version_number %}?_ts={{ latest_version.sha256 }}" />
-            {% else %}
-              <div class="preview-empty" aria-hidden="true"></div>
-            {% endif %}
-          </div>
-        </div>
-      </div>
+      {% with title="3D Preview" frame_id="latestPreviewFrame" alt="preview" %}
+        {% if latest_version and latest_version.thumb_relpath %}
+          {% url 'library:version_thumbnail' slug=project.slug version_number=latest_version.version_number as img_url %}
+          {% with img_ts=latest_version.sha256 %}
+            {% include "library/partials/preview_box.html" %}
+          {% endwith %}
+        {% else %}
+          {% include "library/partials/preview_box.html" %}
+        {% endif %}
+      {% endwith %}
 
-    </aside>
-
-    <section class="repo__main">
       <div class="filebox">
         <div class="filebox__header">
           <div class="filebox__title">Latest Files</div>
           <div class="filebox__hint mono">
             {% if latest_version %}
-              v{{ latest_version.version_number|stringformat:"03d" }}
+              {{ latest_version.display_version }}
             {% else %}
               no versions
             {% endif %}
@@ -92,14 +89,21 @@
             <div class="fileicon">3MF</div>
             <div class="filemeta">
               <div class="filename mono">{{ latest_version.original_filename }}</div>
-              <div class="filesub muted">
-                {{ latest_version.size_bytes|size_bytes }}
-                <span class="dot">•</span>
-                {{ latest_version.created_at }}
-              </div>
             </div>
             <div class="fileactions">
-              <a class="button" href="{% url 'library:version_download' slug=project.slug version_number=latest_version.version_number %}">Download 3MF</a>
+              <a
+                class="button button--icon"
+                href="{% url 'library:version_download' slug=project.slug version_number=latest_version.version_number %}"
+                aria-label="Download 3MF"
+                title="Download 3MF"
+              >
+                <span class="sr-only">Download 3MF</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M12 3v11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
+                  <path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" />
+                  <path d="M5 21h14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
+                </svg>
+              </a>
             </div>
           </div>
           {% if latest_version.stl_relpath %}
@@ -107,14 +111,21 @@
               <div class="fileicon">STL</div>
               <div class="filemeta">
                 <div class="filename mono">{{ latest_version.stl_original_filename|default:"model.stl" }}</div>
-                <div class="filesub muted">
-                  {{ latest_version.stl_size_bytes|size_bytes }}
-                  <span class="dot">•</span>
-                  {{ latest_version.created_at }}
-                </div>
               </div>
               <div class="fileactions">
-                <a class="button" href="{% url 'library:version_download_stl' slug=project.slug version_number=latest_version.version_number %}">Download STL</a>
+                <a
+                  class="button button--icon"
+                  href="{% url 'library:version_download_stl' slug=project.slug version_number=latest_version.version_number %}"
+                  aria-label="Download STL"
+                  title="Download STL"
+                >
+                  <span class="sr-only">Download STL</span>
+                  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12 3v11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
+                    <path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" />
+                    <path d="M5 21h14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
+                  </svg>
+                </a>
               </div>
             </div>
           {% endif %}
@@ -136,16 +147,19 @@
         {% endif %}
       </div>
 
+    </aside>
+
+    <section class="repo__main">
       <div class="history">
         <div class="history__header">
-          <div class="history__title">History</div>
+          <div class="history__title">Version History</div>
           <div class="muted">showing {{ versions|length }} of {{ version_count }}</div>
         </div>
         <div class="history__list">
           {% for v in versions %}
             <a class="history__item" href="{% url 'library:version_detail' slug=project.slug version_number=v.version_number %}">
               <div class="history__left">
-                <div class="history__v mono">v{{ v.version_number|stringformat:"03d" }}</div>
+                <div class="history__v mono">{{ v.display_version }}</div>
                 <div class="history__name mono">{{ v.original_filename }}</div>
               </div>
               <div class="history__right muted">

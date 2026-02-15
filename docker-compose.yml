@@ -1,0 +1,16 @@
+services:
+  app:
+    # Set GHCR_IMAGE to your published image, for example:
+    # GHCR_IMAGE=ghcr.io/<owner>/<repo>:latest
+    image: ${GHCR_IMAGE:-ghcr.io/your-org/3d-printing-file-manager:latest}
+    container_name: threemf
+    ports:
+      - "8000:8000"
+    environment:
+      DJANGO_DEBUG: "0"
+      DJANGO_SECRET_KEY: "change-me"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      # LIBRARY_ROOT and DB_PATH default to /app/var/...; keep them unless you know why.
+    volumes:
+      - ./var:/app/var
+

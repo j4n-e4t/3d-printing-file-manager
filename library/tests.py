@@ -11,6 +11,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
 
+from .forms import VersionUploadForm
 from .models import Project, ProjectVersion
 from .services.storage import CreateProjectInput, create_project, update_version, upload_new_version
 
@@ -98,6 +99,21 @@ class LibraryTests(TestCase):
                 f = SimpleUploadedFile("bin.3mf", build_3mf_bytes(), content_type="application/octet-stream")
                 v = upload_new_version(project=p, uploaded_3mf=f, notes="first")
                 self.assertTrue(v.fs_relpath.endswith(f"users/{self.u1.id}/projects/{p.slug}/v001"))
+
+    def test_version_form_accepts_int_and_semver(self):
+        f = SimpleUploadedFile("bin.3mf", build_3mf_bytes(), content_type="application/octet-stream")
+
+        form1 = VersionUploadForm(data={"version": "12"}, files={"file_3mf": f})
+        self.assertTrue(form1.is_valid(), form1.errors.as_json())
+        self.assertEqual(form1.cleaned_data["version"], "12")
+
+        form2 = VersionUploadForm(data={"version": "1.2.3"}, files={"file_3mf": f})
+        self.assertTrue(form2.is_valid(), form2.errors.as_json())
+        self.assertEqual(form2.cleaned_data["version"], "1.2.3")
+
+        form3 = VersionUploadForm(data={"version": "v1.2.3-alpha.1"}, files={"file_3mf": f})
+        self.assertTrue(form3.is_valid(), form3.errors.as_json())
+        self.assertEqual(form3.cleaned_data["version"], "1.2.3-alpha.1")
 
     def test_version_upload_with_stl(self):
         with tempfile.TemporaryDirectory() as td:

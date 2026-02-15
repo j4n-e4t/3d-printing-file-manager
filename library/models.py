@@ -35,6 +35,8 @@ class Project(models.Model):
 class ProjectVersion(models.Model):
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="versions")
     version_number = models.IntegerField()
+    # Optional user-visible version label (e.g. SemVer). Internal ordering/storage still uses version_number.
+    version_label = models.CharField(max_length=64, blank=True)
     original_filename = models.CharField(max_length=512)
     sha256 = models.CharField(max_length=64)
     size_bytes = models.BigIntegerField()
@@ -56,6 +58,12 @@ class ProjectVersion(models.Model):
             models.UniqueConstraint(fields=["project", "version_number"], name="uniq_version_per_project"),
         ]
         ordering = ["-version_number"]
+
+    @property
+    def display_version(self) -> str:
+        if self.version_label:
+            return f"v{self.version_label}"
+        return f"v{self.version_number:03d}"
 
     def __str__(self) -> str:
         return f"{self.project_id}@v{self.version_number}"

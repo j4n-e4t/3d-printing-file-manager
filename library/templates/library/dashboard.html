@@ -1,13 +1,11 @@
 {% extends "library/base.html" %}
 {% block title %}Projects{% endblock %}
-{% block inbar %}{% endblock %}
 {% block content %}
   <div class="pagehead">
     <div>
       <h1>Projects</h1>
     </div>
-    <form class="search" method="get" action="{% url 'library:dashboard' %}">
-      <input type="search" name="q" value="{{ q }}" placeholder="Search projects, tags, filenames, notes" />
+    <div class="pagehead__actions">
       {% if request.user.is_authenticated %}
         <a class="button" href="{% url 'library:project_new' %}" aria-label="New project" title="New project">
           <span class="sr-only">New project</span>
@@ -15,10 +13,8 @@
             <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
           </svg>
         </a>
-
-        {% include "library/partials/user_menu.html" %}
       {% endif %}
-    </form>
+    </div>
   </div>
 
   <div class="grid">
@@ -31,7 +27,7 @@
         </div>
       </a>
     {% empty %}
-      <div class="empty">No matching projects.</div>
+      <div class="empty">No projects yet.</div>
     {% endfor %}
   </div>
 {% endblock %}

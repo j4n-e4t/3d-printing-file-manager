@@ -22,6 +22,7 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
+html { overflow-y: scroll; }
 
 body {
   margin: 0;
@@ -138,9 +139,7 @@ a { color: inherit; text-decoration: none; }
 .message--success { border-left: 8px solid var(--ok); }
 
 /* Inputs: flat fill + hard outline. */
-.search { display: flex; gap: 10px; align-items: center; width: min(820px, 100%); }
-
-input[type="search"], input[type="text"], input[type="email"], input[type="password"], textarea, input[type="file"] {
+input[type="text"], input[type="email"], input[type="password"], textarea, input[type="file"] {
   width: 100%;
   padding: 10px 12px;
   border-radius: var(--radius);
@@ -162,6 +161,16 @@ select {
 }
 
 textarea { resize: vertical; }
+
+/* Django form errors */
+.errorlist {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--danger);
+  font-weight: 800;
+  font-size: 13px;
+}
 
 /* Buttons: thick borders, solid offset shadow. */
 button, .button {
@@ -193,6 +202,30 @@ button:active, .button:active { transform: translate(1px, 1px); box-shadow: 2px 
   margin: 12px 0;
 }
 .panel h2 { margin: 0 0 12px; font-size: 15px; letter-spacing: 0.2px; text-transform: uppercase; font-weight: 850; }
+
+/* Panel variant with a header bar (matches sidebox/filebox/history headers). */
+.panel--titled {
+  padding: 0;
+  overflow: hidden;
+}
+.panel--titled > .panel__title {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--panel2);
+  border-bottom: 2px solid var(--line);
+  font-weight: 950;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+}
+.panel--titled > .panel__body {
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+}
 
 .grid {
   display: grid;
@@ -255,10 +288,19 @@ button:active, .button:active { transform: translate(1px, 1px); box-shadow: 2px 
 .repohead__meta { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
 .repohead__right { display: flex; gap: 10px; align-items: center; justify-content: flex-end; margin-left: auto; flex-wrap: wrap; }
 
-.breadcrumb { display: flex; gap: 8px; align-items: center; font-weight: 800; }
-.breadcrumb a { border: 2px solid var(--line); padding: 4px 10px; border-radius: var(--radius-pill); background: var(--panel2); }
-.breadcrumb__sep { color: var(--muted); }
-.breadcrumb__here { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; }
+.badge {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 3px 8px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--panel2);
+  color: var(--muted);
+  font-weight: 850;
+  font-size: 12px;
+  line-height: 1;
+  vertical-align: middle;
+}
 
 .chip {
   border: 2px solid var(--line);
@@ -273,7 +315,9 @@ button:active, .button:active { transform: translate(1px, 1px); box-shadow: 2px 
   grid-template-columns: 1fr 2fr;
   gap: 16px;
   padding-bottom: 26px;
+  align-items: start;
 }
+.repo__main > .panel:first-child { margin-top: 0; }
 
 .filebox, .history, .sidebox {
   border: 2px solid var(--line);
@@ -289,6 +333,8 @@ button:active, .button:active { transform: translate(1px, 1px); box-shadow: 2px 
   padding: 12px 14px;
   background: var(--panel2);
   border-bottom: 2px solid var(--line);
+  align-items: center;
+  min-height: 46px;
 }
 .filebox__title { font-weight: 950; text-transform: uppercase; letter-spacing: 0.4px; font-size: 12px; }
 .filebox__hint { font-weight: 700; color: var(--muted); }
@@ -319,7 +365,16 @@ button:active, .button:active { transform: translate(1px, 1px); box-shadow: 2px 
 .fileactions { display: flex; gap: 10px; align-items: center; }
 
 .history { margin-top: 14px; overflow: hidden; }
-.history__header { padding: 12px 14px; background: var(--panel2); border-bottom: 2px solid var(--line); display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.history__header {
+  padding: 12px 14px;
+  background: var(--panel2);
+  border-bottom: 2px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+  min-height: 46px;
+}
 .history__title { font-weight: 950; text-transform: uppercase; letter-spacing: 0.4px; font-size: 12px; }
 .history__list { display: grid; }
 .history__item {
@@ -338,7 +393,18 @@ button:active, .button:active { transform: translate(1px, 1px); box-shadow: 2px 
 .history__right { font-size: 13px; }
 
 .sidebox { overflow: hidden; margin-bottom: 14px; }
-.sidebox__title { padding: 12px 14px; background: var(--panel2); border-bottom: 2px solid var(--line); font-weight: 950; text-transform: uppercase; letter-spacing: 0.4px; font-size: 12px; }
+.sidebox__title {
+  padding: 12px 14px;
+  background: var(--panel2);
+  border-bottom: 2px solid var(--line);
+  font-weight: 950;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+}
 .sidebox__body { padding: 14px; display: grid; gap: 10px; }
 .sidebtn {
   width: 100%;
@@ -352,6 +418,20 @@ button:active, .button:active { transform: translate(1px, 1px); box-shadow: 2px 
 }
 .sidebtn:hover { background: var(--panel2); transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--shadow); }
 .sidehint { font-size: 13px; }
+
+/* Project detail layout tweak: sidebar = preview + latest files; main = full-height history. */
+.repo--project-detail { grid-template-columns: 360px 1fr; }
+.repo--project-detail .repo__main .history { margin-top: 0; }
+
+/* Icon-only action buttons (download, etc.) */
+.button--icon {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.button--icon svg { display: block; }
 
 
 /* Versions list */
@@ -420,17 +500,18 @@ button:active, .button:active { transform: translate(1px, 1px); box-shadow: 2px 
 
 .previewbox {
   width: 100%;
-  min-height: 360px;
+  height: 360px;
   display: grid;
   place-items: center;
   background: #ffffff;
+  overflow: hidden;
 }
 .previewbox img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 .preview-empty {
   width: 100%;
   height: 100%;
-  min-height: 360px;
+  height: 360px;
   background: #ffffff;
 }
 
@@ -513,7 +594,6 @@ button:active, .button:active { transform: translate(1px, 1px); box-shadow: 2px 
 @media (max-width: 880px) {
   .version-detail { grid-template-columns: 1fr; }
   .pagehead { align-items: flex-start; flex-direction: column; }
-  .search { width: 100%; }
   .repo { grid-template-columns: 1fr; }
   .repohead { grid-template-columns: 1fr; }
   .repohead__right { justify-content: flex-start; }

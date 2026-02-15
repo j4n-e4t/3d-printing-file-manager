@@ -1,53 +1,68 @@
 {% extends "library/base.html" %}
 {% load static %}
 {% load sizefmt %}
-{% block title %}{{ project.title }} v{{ version.version_number|stringformat:"03d" }}{% endblock %}
+{% block title %}{{ project.title }} {{ version.display_version }}{% endblock %}
 {% block content %}
   <div class="repohead">
     <div class="repohead__left">
       <div class="repohead__top">
-        <div class="breadcrumb">
-          <a href="{% url 'library:project_detail' slug=project.slug %}">{{ project.title }}</a>
-          <span class="breadcrumb__sep">/</span>
-          <span class="breadcrumb__here">v{{ version.version_number|stringformat:"03d" }}</span>
-        </div>
+        <h1 class="repohead__title">
+          {{ project.title }}
+          <span class="badge mono">{{ version.display_version }}</span>
+        </h1>
         <div class="repohead__right">
-          <a class="button button--secondary" href="{% url 'library:project_detail' slug=project.slug %}">Back</a>
-          <a class="button button--secondary" href="{% url 'library:version_edit' slug=project.slug version_number=version.version_number %}">Edit</a>
-          <a class="button" href="{% url 'library:version_download' slug=project.slug version_number=version.version_number %}">Download 3MF</a>
-          {% if version.stl_relpath %}
-            <a class="button" href="{% url 'library:version_download_stl' slug=project.slug version_number=version.version_number %}">Download STL</a>
-          {% endif %}
+          <a
+            class="button button--secondary"
+            href="{% url 'library:version_edit' slug=project.slug version_number=version.version_number %}"
+            aria-label="Edit version"
+            title="Edit version"
+          >
+            <span class="sr-only">Edit version</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M4 20h4l11-11-4-4L4 16v4Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="miter" />
+              <path d="M13 6l4 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
+            </svg>
+          </a>
+          <form method="post" action="{% url 'library:version_delete' slug=project.slug version_number=version.version_number %}" onsubmit="return confirm('Move this version to trash?');">
+            {% csrf_token %}
+            <button class="button button--danger" type="submit" aria-label="Delete version" title="Delete version">
+              <span class="sr-only">Delete version</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M4 7h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
+                <path d="M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
+                <path d="M7 7l1 14h8l1-14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="miter" />
+                <path d="M10 11v7M14 11v7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
+              </svg>
+            </button>
+          </form>
         </div>
       </div>
-      <div class="repohead__meta">
-        <span class="muted mono">{{ version.original_filename }}</span>
-        {% if version.notes %}<span class="muted">{{ version.notes|truncatechars:140 }}</span>{% endif %}
-      </div>
+      {% if project.tags or project.description %}
+        <div class="repohead__meta">
+          {% if project.tags %}<span class="chip">{{ project.tags }}</span>{% endif %}
+          {% if project.description %}<span class="muted">{{ project.description }}</span>{% endif %}
+        </div>
+      {% endif %}
     </div>
   </div>
 
-  <div class="repo">
+  <div class="repo repo--project-detail">
     <aside class="repo__side">
-      <div class="sidebox">
-        <div class="sidebox__title">Preview</div>
-        <div class="sidebox__body" style="padding:0;">
-          <div class="previewbox" id="versionPreviewFrame">
-            {% if version.thumb_relpath %}
-              <img alt="preview" src="{% url 'library:version_thumbnail' slug=project.slug version_number=version.version_number %}?_ts={{ version.sha256 }}" />
-            {% else %}
-              <div class="preview-empty" aria-hidden="true"></div>
-            {% endif %}
-          </div>
-        </div>
-      </div>
-    </aside>
+      {% with title="Preview" frame_id="versionPreviewFrame" alt="preview" %}
+        {% if version.thumb_relpath %}
+          {% url 'library:version_thumbnail' slug=project.slug version_number=version.version_number as img_url %}
+          {% with img_ts=version.sha256 %}
+            {% include "library/partials/preview_box.html" %}
+          {% endwith %}
+        {% else %}
+          {% include "library/partials/preview_box.html" %}
+        {% endif %}
+      {% endwith %}
 
-    <section class="repo__main">
       <div class="filebox">
         <div class="filebox__header">
           <div class="filebox__title">Files</div>
-          <div class="filebox__hint mono">v{{ version.version_number|stringformat:"03d" }}</div>
+          <div class="filebox__hint mono">{{ version.display_version }}</div>
         </div>
 
         <div class="filebox__row">
@@ -60,8 +75,20 @@
               {{ version.created_at }}
             </div>
           </div>
-          <div class="fileactions">
-            <a class="button" href="{% url 'library:version_download' slug=project.slug version_number=version.version_number %}">Download 3MF</a>
+        <div class="fileactions">
+            <a
+              class="button button--icon"
+              href="{% url 'library:version_download' slug=project.slug version_number=version.version_number %}"
+              aria-label="Download 3MF"
+              title="Download 3MF"
+            >
+              <span class="sr-only">Download 3MF</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M12 3v11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
+                <path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" />
+                <path d="M5 21h14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
+              </svg>
+            </a>
           </div>
         </div>
 
@@ -76,60 +103,58 @@
               {{ version.created_at }}
             </div>
           </div>
-            <div class="fileactions">
-              <a class="button" href="{% url 'library:version_download_stl' slug=project.slug version_number=version.version_number %}">Download STL</a>
-            </div>
+          <div class="fileactions">
+              <a
+                class="button button--icon"
+                href="{% url 'library:version_download_stl' slug=project.slug version_number=version.version_number %}"
+                aria-label="Download STL"
+                title="Download STL"
+              >
+                <span class="sr-only">Download STL</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M12 3v11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
+                  <path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" />
+                  <path d="M5 21h14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
+                </svg>
+              </a>
           </div>
-        {% endif %}
-      </div>
-
-      <div class="panel">
-        <h2>Metadata</h2>
-        <div class="kv"><div class="k">SHA256</div><div class="v mono">{{ version.sha256 }}</div></div>
-        <div class="kv"><div class="k">Size</div><div class="v">{{ version.size_bytes|size_bytes }}</div></div>
-        {% if version.stl_relpath %}
-          <div class="kv"><div class="k">STL SHA256</div><div class="v mono">{{ version.stl_sha256 }}</div></div>
-          <div class="kv"><div class="k">STL Size</div><div class="v">{{ version.stl_size_bytes|size_bytes }}</div></div>
-        {% endif %}
-        <div class="kv"><div class="k">Created</div><div class="v">{{ version.created_at }}</div></div>
-        {% if version.extracted_json.unit %}
-          <div class="kv"><div class="k">Unit</div><div class="v">{{ version.extracted_json.unit }}</div></div>
-        {% endif %}
-        {% if version.extracted_json.object_count is not None %}
-          <div class="kv"><div class="k">Objects</div><div class="v">{{ version.extracted_json.object_count }}</div></div>
-        {% endif %}
-      </div>
-
-      <div class="panel">
-        <h2>Notes</h2>
-        {% if version.notes %}
-          <pre class="notes">{{ version.notes }}</pre>
-        {% else %}
-          <div class="muted">No notes for this version.</div>
-        {% endif %}
-      </div>
-
-      <div class="history">
-        <div class="history__header">
-          <div class="history__title">History</div>
-          <div class="muted">showing {{ versions|length }} of {{ version_count }}</div>
         </div>
-        <div class="history__list">
-          {% for v in versions %}
-            <a class="history__item" href="{% url 'library:version_detail' slug=project.slug version_number=v.version_number %}">
-              <div class="history__left">
-                <div class="history__v mono">v{{ v.version_number|stringformat:"03d" }}</div>
-                <div class="history__name mono">{{ v.original_filename }}</div>
-              </div>
-              <div class="history__right muted">
-                {{ v.size_bytes|size_bytes }} <span class="dot">•</span> {{ v.created_at }}
-              </div>
-            </a>
-          {% empty %}
-            <div class="empty">No versions yet.</div>
-          {% endfor %}
+        {% endif %}
+      </div>
+    </aside>
+
+    <section class="repo__main">
+      <div class="panel panel--titled">
+        <h2 class="panel__title">Metadata</h2>
+        <div class="panel__body">
+          <div class="kv"><div class="k">SHA256</div><div class="v mono">{{ version.sha256 }}</div></div>
+          <div class="kv"><div class="k">Size</div><div class="v">{{ version.size_bytes|size_bytes }}</div></div>
+          {% if version.stl_relpath %}
+            <div class="kv"><div class="k">STL SHA256</div><div class="v mono">{{ version.stl_sha256 }}</div></div>
+            <div class="kv"><div class="k">STL Size</div><div class="v">{{ version.stl_size_bytes|size_bytes }}</div></div>
+          {% endif %}
+          <div class="kv"><div class="k">Created</div><div class="v">{{ version.created_at }}</div></div>
+          {% if version.extracted_json.unit %}
+            <div class="kv"><div class="k">Unit</div><div class="v">{{ version.extracted_json.unit }}</div></div>
+          {% endif %}
+          {% if version.extracted_json.object_count is not None %}
+            <div class="kv"><div class="k">Objects</div><div class="v">{{ version.extracted_json.object_count }}</div></div>
+          {% endif %}
         </div>
       </div>
+
+      <div class="panel panel--titled">
+        <h2 class="panel__title">Notes</h2>
+        <div class="panel__body">
+          {% if version.notes %}
+            <pre class="notes">{{ version.notes }}</pre>
+          {% else %}
+            <div class="muted">No notes for this version.</div>
+          {% endif %}
+        </div>
+      </div>
+
+
     </section>
   </div>
 {% endblock %}

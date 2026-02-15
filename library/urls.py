@@ -18,6 +18,7 @@ urlpatterns = [
     path("projects/<slug:slug>/upload/modal/", views.project_upload_modal, name="project_upload_modal"),
     path("projects/<slug:slug>/versions/<int:version_number>/", views.version_detail, name="version_detail"),
     path("projects/<slug:slug>/versions/<int:version_number>/edit/", views.version_edit, name="version_edit"),
+    path("projects/<slug:slug>/versions/<int:version_number>/delete/", views.version_delete, name="version_delete"),
     path(
         "projects/<slug:slug>/versions/<int:version_number>/download/",
         views.version_download,

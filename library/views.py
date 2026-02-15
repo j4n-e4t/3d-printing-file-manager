@@ -7,7 +7,6 @@ from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Q
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
 from django.http import HttpResponseNotModified
 from django.shortcuts import get_object_or_404, redirect, render
@@ -28,6 +27,7 @@ from .services.storage import (
     CreateProjectInput,
     create_project,
     delete_project_to_trash,
+    delete_version_to_trash,
     ensure_user_library,
     get_latest_version_for_project,
     get_library_root,
@@ -91,27 +91,15 @@ def setup(request: HttpRequest) -> HttpResponse:
 @login_required
 def dashboard(request: HttpRequest) -> HttpResponse:
     ensure_user_library(request.user)
-    q = (request.GET.get("q") or "").strip()
     projects = Project.objects.filter(owner=request.user)
-    if q:
-        projects = projects.filter(
-            Q(title__icontains=q)
-            | Q(tags__icontains=q)
-            | Q(versions__notes__icontains=q)
-            | Q(versions__original_filename__icontains=q)
-        ).distinct()
     projects = projects.order_by("-updated_at", "slug")
-    return render(request, "library/dashboard.html", {"q": q, "projects": projects})
+    return render(request, "library/dashboard.html", {"projects": projects})
 
 
 @login_required
 def project_list(request: HttpRequest) -> HttpResponse:
     # Alias of the homepage listing.
-    qs = request.META.get("QUERY_STRING") or ""
-    url = reverse("library:dashboard")
-    if qs:
-        url = f"{url}?{qs}"
-    return redirect(url)
+    return redirect(reverse("library:dashboard"))
 
 
 @login_required
@@ -246,23 +234,30 @@ def project_upload_modal(request: HttpRequest, slug: str) -> HttpResponse:
 
     form = VersionUploadForm(request.POST, request.FILES)
     if not form.is_valid():
+        # For HTMX, return 200 so the modal swaps in with inline errors.
         if _is_htmx(request):
-            return render(request, "library/partials/upload_modal.html", {"project": project, "form": form}, status=422)
+            return render(request, "library/partials/upload_modal.html", {"project": project, "form": form})
         messages.error(request, "Fix the upload form errors.")
         return redirect("library:project_detail", slug=project.slug)
 
     try:
+        requested = (form.cleaned_data.get("version") or "").strip()
+        version_number = int(requested) if requested.isdigit() else None
+        version_label = "" if requested.isdigit() else (requested or "")
         v = upload_new_version(
             project=project,
             uploaded_3mf=form.cleaned_data["file_3mf"],
             uploaded_stl=form.cleaned_data.get("file_stl"),
             notes=form.cleaned_data.get("notes") or "",
+            version_number=version_number,
+            version_label=version_label,
         )
-        messages.success(request, f"Uploaded v{v.version_number:03d}.")
+        messages.success(request, f"Uploaded {v.display_version}.")
     except Exception as e:
         form.add_error(None, f"Upload failed: {e}")
+        # Same: return 200 for HTMX to display the error in the modal.
         if _is_htmx(request):
-            return render(request, "library/partials/upload_modal.html", {"project": project, "form": form}, status=422)
+            return render(request, "library/partials/upload_modal.html", {"project": project, "form": form})
         messages.error(request, f"Upload failed: {e}")
         return redirect("library:project_detail", slug=project.slug)
 
@@ -284,13 +279,18 @@ def project_upload(request: HttpRequest, slug: str) -> HttpResponse:
         messages.error(request, "Fix the upload form errors.")
         return redirect("library:project_detail", slug=project.slug)
     try:
+        requested = (form.cleaned_data.get("version") or "").strip()
+        version_number = int(requested) if requested.isdigit() else None
+        version_label = "" if requested.isdigit() else (requested or "")
         v = upload_new_version(
             project=project,
             uploaded_3mf=form.cleaned_data["file_3mf"],
             uploaded_stl=form.cleaned_data.get("file_stl"),
             notes=form.cleaned_data.get("notes") or "",
+            version_number=version_number,
+            version_label=version_label,
         )
-        messages.success(request, f"Uploaded v{v.version_number:03d}.")
+        messages.success(request, f"Uploaded {v.display_version}.")
     except Exception as e:
         messages.error(request, f"Upload failed: {e}")
     return redirect("library:project_detail", slug=project.slug)
@@ -314,6 +314,20 @@ def version_detail(request: HttpRequest, slug: str, version_number: int) -> Http
             "version_count": version_count,
         },
     )
+
+@login_required
+@require_http_methods(["POST"])
+def version_delete(request: HttpRequest, slug: str, version_number: int) -> HttpResponse:
+    ensure_user_library(request.user)
+    project = _get_owned_project(request, slug)
+    v = get_object_or_404(ProjectVersion, project=project, version_number=version_number)
+    try:
+        delete_version_to_trash(v)
+        messages.success(request, f"Deleted {v.display_version}.")
+    except Exception as e:
+        messages.error(request, f"Failed to delete version: {e}")
+        return redirect("library:version_detail", slug=project.slug, version_number=version_number)
+    return redirect("library:project_detail", slug=project.slug)
 
 
 @login_required

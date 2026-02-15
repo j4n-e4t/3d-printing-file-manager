@@ -116,6 +116,7 @@ class Command(BaseCommand):
                     sha256 = (vjson.get("sha256") or "").strip()
                     size_bytes = int(vjson.get("size_bytes") or (model_path.stat().st_size if model_path.exists() else 0))
                     original_filename = vjson.get("original_filename") or "model.3mf"
+                    version_label = (vjson.get("version_label") or "").strip()
                     stl_original_filename = (vjson.get("stl_original_filename") or "").strip()
                     stl_sha256 = (vjson.get("stl_sha256") or "").strip()
                     stl_size_bytes = int(vjson.get("stl_size_bytes") or 0)
@@ -132,6 +133,7 @@ class Command(BaseCommand):
                         project=project,
                         version_number=vn,
                         defaults={
+                            "version_label": version_label,
                             "original_filename": original_filename,
                             "sha256": sha256,
                             "size_bytes": size_bytes,
@@ -148,6 +150,7 @@ class Command(BaseCommand):
                     if not pv_created:
                         dirty = False
                         for field, val in [
+                            ("version_label", version_label),
                             ("original_filename", original_filename),
                             ("sha256", sha256),
                             ("size_bytes", size_bytes),
@@ -168,6 +171,7 @@ class Command(BaseCommand):
                         if dirty:
                             pv.save(
                                 update_fields=[
+                                    "version_label",
                                     "original_filename",
                                     "sha256",
                                     "size_bytes",
