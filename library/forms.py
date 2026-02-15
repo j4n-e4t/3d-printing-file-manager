@@ -15,22 +15,13 @@ class UserSettingsForm(forms.Form):
 
 class ProjectCreateForm(forms.Form):
     title = forms.CharField(max_length=255)
-    group_id = forms.ChoiceField(required=False)
     description = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 4}))
     tags = forms.CharField(required=False, help_text="Comma-separated tags.")
-    file = forms.FileField(required=False)
+    file_3mf = forms.FileField(required=False)
+    file_stl = forms.FileField(required=False)
 
-    def __init__(self, *args, groups=None, **kwargs):
-        super().__init__(*args, **kwargs)
-        choices = [("", "No group")] + [(str(g.id), g.title) for g in (groups or [])]
-        self.fields["group_id"].choices = choices
-
-    def clean_group_id(self):
-        v = (self.cleaned_data.get("group_id") or "").strip()
-        return int(v) if v else None
-
-    def clean_file(self):
-        f = self.cleaned_data.get("file")
+    def clean_file_3mf(self):
+        f = self.cleaned_data.get("file_3mf")
         if not f:
             return None
         name = (getattr(f, "name", "") or "").lower()
@@ -38,39 +29,82 @@ class ProjectCreateForm(forms.Form):
             raise forms.ValidationError("Only .3mf files are supported in MVP.")
         return f
 
+    def clean_file_stl(self):
+        f = self.cleaned_data.get("file_stl")
+        if not f:
+            return None
+        name = (getattr(f, "name", "") or "").lower()
+        if not name.endswith(".stl"):
+            raise forms.ValidationError("Only .stl files are supported.")
+        return f
+
+    def clean(self):
+        cleaned = super().clean()
+        f3 = cleaned.get("file_3mf")
+        fstl = cleaned.get("file_stl")
+        if fstl and not f3:
+            raise forms.ValidationError("Upload a .3mf as the primary file; STL is optional alongside it.")
+        return cleaned
+
 
 class ProjectEditForm(forms.Form):
     title = forms.CharField(max_length=255)
-    group_id = forms.ChoiceField(required=False)
     description = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 4}))
     tags = forms.CharField(required=False, help_text="Comma-separated tags.")
 
-    def __init__(self, *args, groups=None, **kwargs):
-        super().__init__(*args, **kwargs)
-        choices = [("", "No group")] + [(str(g.id), g.title) for g in (groups or [])]
-        self.fields["group_id"].choices = choices
-
-    def clean_group_id(self):
-        v = (self.cleaned_data.get("group_id") or "").strip()
-        return int(v) if v else None
-
 
 class VersionUploadForm(forms.Form):
-    file = forms.FileField()
+    file_3mf = forms.FileField()
+    file_stl = forms.FileField(required=False)
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 4}))
 
-    def clean_file(self):
-        f = self.cleaned_data["file"]
+    def clean_file_3mf(self):
+        f = self.cleaned_data["file_3mf"]
         name = (getattr(f, "name", "") or "").lower()
         if not name.endswith(".3mf"):
             raise forms.ValidationError("Only .3mf files are supported in MVP.")
         return f
 
+    def clean_file_stl(self):
+        f = self.cleaned_data.get("file_stl")
+        if not f:
+            return None
+        name = (getattr(f, "name", "") or "").lower()
+        if not name.endswith(".stl"):
+            raise forms.ValidationError("Only .stl files are supported.")
+        return f
 
-class GroupCreateForm(forms.Form):
-    title = forms.CharField(max_length=255)
-    slug = forms.SlugField(max_length=128, required=False, help_text="Optional. Defaults to a slugified title.")
-    description = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 3}))
+
+class VersionEditForm(forms.Form):
+    file_3mf = forms.FileField(required=False)
+    file_stl = forms.FileField(required=False)
+    remove_stl = forms.BooleanField(required=False)
+    notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 4}))
+
+    def clean_file_3mf(self):
+        f = self.cleaned_data.get("file_3mf")
+        if not f:
+            return None
+        name = (getattr(f, "name", "") or "").lower()
+        if not name.endswith(".3mf"):
+            raise forms.ValidationError("Only .3mf files are supported in MVP.")
+        return f
+
+    def clean_file_stl(self):
+        f = self.cleaned_data.get("file_stl")
+        if not f:
+            return None
+        name = (getattr(f, "name", "") or "").lower()
+        if not name.endswith(".stl"):
+            raise forms.ValidationError("Only .stl files are supported.")
+        return f
+
+    def clean(self):
+        cleaned = super().clean()
+        # If user uploads a new STL, it implies keeping STL regardless of checkbox.
+        if cleaned.get("file_stl") is not None:
+            cleaned["remove_stl"] = False
+        return cleaned
 
 
 class SetupSuperuserForm(forms.Form):

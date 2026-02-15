@@ -35,7 +35,7 @@ DEBUG = _env_bool("DJANGO_DEBUG", True)
 
 ALLOWED_HOSTS = [
     h.strip()
-    for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,3d-printing-file-manager.localhost").split(",")
     if h.strip()
 ]
 
@@ -77,6 +77,11 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
             ],
+            # Explicit mapping so `{% load sizefmt %}` works even if template library
+            # autodiscovery didn't run (e.g. long-lived dev server).
+            'libraries': {
+                'sizefmt': 'library.templatetags.sizefmt',
+            },
         },
     },
 ]
@@ -129,7 +134,8 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/4.2/howto/static-files/
 
-STATIC_URL = 'static/'
+# Absolute URL so static assets resolve correctly on nested routes (e.g. /projects/<slug>/).
+STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 LOGIN_URL = "/accounts/login/"

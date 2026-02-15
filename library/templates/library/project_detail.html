@@ -1,4 +1,6 @@
 {% extends "library/base.html" %}
+{% load static %}
+{% load sizefmt %}
 {% block title %}{{ project.title }}{% endblock %}
 {% block content %}
   <div class="repohead">
@@ -49,7 +51,6 @@
         </div>
       </div>
       <div class="repohead__meta">
-        {% if project.group %}<span class="chip">group: {{ project.group.title }}</span>{% endif %}
         {% if project.tags %}<span class="chip">{{ project.tags }}</span>{% endif %}
         {% if project.description %}<span class="muted">{{ project.description }}</span>{% endif %}
       </div>
@@ -58,27 +59,25 @@
 
   <div class="repo">
     <aside class="repo__side">
-      {% if latest_version %}
-        <div class="sidebox">
-          <div class="sidebox__title">Preview</div>
-          <div class="sidebox__body" style="padding:0;">
-            <div class="previewbox" id="latestPreviewFrame">
-              {% if latest_version.thumb_relpath %}
-                <img alt="thumbnail" src="{% url 'library:version_thumbnail' slug=project.slug version_number=latest_version.version_number %}" />
-              {% else %}
-                <div class="thumb-placeholder thumb-placeholder--large">3MF</div>
-              {% endif %}
-            </div>
+      <div class="sidebox">
+        <div class="sidebox__title">Preview</div>
+        <div class="sidebox__body" style="padding:0;">
+          <div class="previewbox" id="latestPreviewFrame">
+            {% if latest_version and latest_version.thumb_relpath %}
+              <img alt="preview" src="{% url 'library:version_thumbnail' slug=project.slug version_number=latest_version.version_number %}?_ts={{ latest_version.sha256 }}" />
+            {% else %}
+              <div class="preview-empty" aria-hidden="true"></div>
+            {% endif %}
           </div>
         </div>
-      {% endif %}
+      </div>
 
     </aside>
 
     <section class="repo__main">
       <div class="filebox">
         <div class="filebox__header">
-          <div class="filebox__title">Latest 3MF</div>
+          <div class="filebox__title">Latest Files</div>
           <div class="filebox__hint mono">
             {% if latest_version %}
               v{{ latest_version.version_number|stringformat:"03d" }}
@@ -94,16 +93,31 @@
             <div class="filemeta">
               <div class="filename mono">{{ latest_version.original_filename }}</div>
               <div class="filesub muted">
-                {{ latest_version.size_bytes }} bytes
+                {{ latest_version.size_bytes|size_bytes }}
                 <span class="dot">•</span>
                 {{ latest_version.created_at }}
               </div>
             </div>
             <div class="fileactions">
-              <a class="button button--secondary" href="{% url 'library:version_detail' slug=project.slug version_number=latest_version.version_number %}">View</a>
-              <a class="button" href="{% url 'library:version_download' slug=project.slug version_number=latest_version.version_number %}">Download</a>
+              <a class="button" href="{% url 'library:version_download' slug=project.slug version_number=latest_version.version_number %}">Download 3MF</a>
             </div>
           </div>
+          {% if latest_version.stl_relpath %}
+            <div class="filebox__row">
+              <div class="fileicon">STL</div>
+              <div class="filemeta">
+                <div class="filename mono">{{ latest_version.stl_original_filename|default:"model.stl" }}</div>
+                <div class="filesub muted">
+                  {{ latest_version.stl_size_bytes|size_bytes }}
+                  <span class="dot">•</span>
+                  {{ latest_version.created_at }}
+                </div>
+              </div>
+              <div class="fileactions">
+                <a class="button" href="{% url 'library:version_download_stl' slug=project.slug version_number=latest_version.version_number %}">Download STL</a>
+              </div>
+            </div>
+          {% endif %}
         {% else %}
           <div class="filebox__empty">
             <div class="muted">Upload a `.3mf` to start versioning this project.</div>
@@ -135,7 +149,7 @@
                 <div class="history__name mono">{{ v.original_filename }}</div>
               </div>
               <div class="history__right muted">
-                {{ v.size_bytes }} bytes <span class="dot">•</span> {{ v.created_at }}
+                {{ v.size_bytes|size_bytes }} <span class="dot">•</span> {{ v.created_at }}
               </div>
             </a>
           {% empty %}
@@ -146,100 +160,4 @@
     </section>
   </div>
 
-  {% if latest_version %}
-    <script type="module">
-      import * as THREE from "https://unpkg.com/three@0.161.0/build/three.module.js";
-      import { OrbitControls } from "https://unpkg.com/three@0.161.0/examples/jsm/controls/OrbitControls.js";
-
-      const frame = document.getElementById("latestPreviewFrame");
-      if (!frame) return;
-
-      const meshUrl = "{% url 'library:version_mesh' slug=project.slug version_number=latest_version.version_number %}";
-      const res = await fetch(meshUrl, { headers: { "Accept": "application/json" } });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data || !data.ok) return;
-
-      const { vertices, triangles } = data.mesh;
-      if (!vertices?.length || !triangles?.length) return;
-
-      frame.innerHTML = "";
-      const canvas = document.createElement("canvas");
-      canvas.className = "preview3d";
-      frame.appendChild(canvas);
-
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setClearColor(0xFFFFFF, 1);
-
-      const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
-      camera.position.set(2.2, 1.6, 2.2);
-
-      const controls = new OrbitControls(camera, renderer.domElement);
-      controls.enableDamping = true;
-      controls.dampingFactor = 0.08;
-
-      scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-      const key = new THREE.DirectionalLight(0xffffff, 0.7);
-      key.position.set(3, 4, 2);
-      scene.add(key);
-
-      const geom = new THREE.BufferGeometry();
-      const pos = new Float32Array(vertices.length * 3);
-      for (let i = 0; i < vertices.length; i++) {
-        const v = vertices[i];
-        pos[i * 3 + 0] = v[0];
-        pos[i * 3 + 1] = v[1];
-        pos[i * 3 + 2] = v[2];
-      }
-      const idx = new Uint32Array(triangles.length * 3);
-      for (let i = 0; i < triangles.length; i++) {
-        const t = triangles[i];
-        idx[i * 3 + 0] = t[0];
-        idx[i * 3 + 1] = t[1];
-        idx[i * 3 + 2] = t[2];
-      }
-      geom.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      geom.setIndex(new THREE.BufferAttribute(idx, 1));
-      geom.computeVertexNormals();
-
-      geom.computeBoundingBox();
-      const box = geom.boundingBox;
-      const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
-      box.getSize(size);
-      box.getCenter(center);
-      geom.translate(-center.x, -center.y, -center.z);
-      const maxDim = Math.max(size.x, size.y, size.z) || 1;
-      const scale = 1.8 / maxDim;
-      geom.scale(scale, scale, scale);
-
-      const mat = new THREE.MeshStandardMaterial({ color: 0x0b5fff, metalness: 0.0, roughness: 0.9 });
-      const mesh = new THREE.Mesh(geom, mat);
-      scene.add(mesh);
-
-      const wire = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ color: 0x141414, wireframe: true }));
-      wire.renderOrder = 1;
-      scene.add(wire);
-
-      function resize() {
-        const r = frame.getBoundingClientRect();
-        const w = Math.max(1, Math.floor(r.width));
-        const h = Math.max(1, Math.floor(r.height));
-        renderer.setSize(w, h, false);
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
-      }
-      const ro = new ResizeObserver(() => resize());
-      ro.observe(frame);
-      resize();
-
-      function tick() {
-        controls.update();
-        renderer.render(scene, camera);
-        requestAnimationFrame(tick);
-      }
-      tick();
-    </script>
-  {% endif %}
 {% endblock %}

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import shutil
 from dataclasses import dataclass
@@ -15,8 +16,11 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.utils.text import slugify
 
-from ..models import Project, ProjectGroup, ProjectVersion, UserLibrary
+from ..models import Project, ProjectVersion, UserLibrary
 from .threemf import inspect_3mf_for_metadata, try_extract_thumbnail
+from .preview import render_preview_png_from_3mf
+
+logger = logging.getLogger(__name__)
 
 
 User = get_user_model()
@@ -92,26 +96,11 @@ def move_to_trash(abs_path: Path, trash_reason: str) -> Path:
 
 
 @dataclass(frozen=True)
-class CreateGroupInput:
-    title: str
-    slug: Optional[str] = None
-    description: str = ""
-
-
-def create_group(user: User, inp: CreateGroupInput) -> ProjectGroup:
-    slug = slugify(inp.slug or inp.title)[:128]
-    if not slug:
-        slug = f"group-{user.id}-{int(datetime.now(timezone.utc).timestamp())}"
-    return ProjectGroup.objects.create(owner=user, slug=slug, title=inp.title.strip(), description=inp.description.strip())
-
-
-@dataclass(frozen=True)
 class CreateProjectInput:
     title: str
     slug: Optional[str] = None
     description: str = ""
     tags: str = ""
-    group_id: Optional[int] = None
 
 
 def create_project(user: User, inp: CreateProjectInput) -> Project:
@@ -120,14 +109,9 @@ def create_project(user: User, inp: CreateProjectInput) -> Project:
     if not slug:
         slug = f"project-{user.id}-{int(datetime.now(timezone.utc).timestamp())}"
 
-    group = None
-    if inp.group_id:
-        group = ProjectGroup.objects.filter(owner=user, id=inp.group_id).first()
-
     with transaction.atomic():
         project = Project.objects.create(
             owner=user,
-            group=group,
             slug=slug,
             title=inp.title.strip(),
             description=inp.description.strip(),
@@ -149,9 +133,8 @@ def update_project_manifest(project: Project) -> None:
     write_json(
         project_manifest_path(user, project.slug),
         {
-            "schema_version": 3,
+            "schema_version": 4,
             "owner_user_id": user.id,
-            "group_slug": project.group.slug if project.group_id else None,
             "slug": project.slug,
             "title": project.title,
             "description": project.description,
@@ -189,11 +172,24 @@ def _create_version_row_with_retry(project: Project, version_number: int, **kwar
             version_number += 1
     return ProjectVersion.objects.create(project=project, version_number=version_number, **kwargs)
 
+def _write_uploaded_file(uploaded_file, *, tmp_path: Path, final_path: Path) -> tuple[str, int]:
+    h = hashlib.sha256()
+    size = 0
+    with tmp_path.open("wb") as out:
+        for chunk in uploaded_file.chunks():
+            out.write(chunk)
+            h.update(chunk)
+            size += len(chunk)
+    sha256 = h.hexdigest()
+    tmp_path.replace(final_path)
+    return sha256, size
+
 
 def upload_new_version(
     *,
     project: Project,
-    uploaded_file,  # Django UploadedFile
+    uploaded_3mf,  # Django UploadedFile
+    uploaded_stl=None,  # Django UploadedFile
     notes: str = "",
 ) -> ProjectVersion:
     with transaction.atomic():
@@ -202,47 +198,67 @@ def upload_new_version(
         v = _create_version_row_with_retry(
             project,
             next_n,
-            original_filename=getattr(uploaded_file, "name", "model.3mf"),
+            original_filename=getattr(uploaded_3mf, "name", "model.3mf"),
             sha256="",
             size_bytes=0,
+            stl_original_filename=getattr(uploaded_stl, "name", "") if uploaded_stl else "",
+            stl_sha256="",
+            stl_size_bytes=0,
             notes=notes or "",
             fs_relpath="",
             thumb_relpath="",
+            stl_relpath="",
             extracted_json={},
         )
 
     vdir = version_dir(project.owner, project.slug, v.version_number)
     safe_mkdir(vdir)
-    tmp_path = vdir / ".upload.tmp"
-    final_path = vdir / "model.3mf"
+    tmp_3mf = vdir / ".upload.3mf.tmp"
+    final_3mf = vdir / "model.3mf"
+    tmp_stl = vdir / ".upload.stl.tmp"
+    final_stl = vdir / "model.stl"
 
     try:
-        h = hashlib.sha256()
-        size = 0
-        with tmp_path.open("wb") as out:
-            for chunk in uploaded_file.chunks():
-                out.write(chunk)
-                h.update(chunk)
-                size += len(chunk)
-        sha256 = h.hexdigest()
-        tmp_path.replace(final_path)
+        sha256_3mf, size_3mf = _write_uploaded_file(uploaded_3mf, tmp_path=tmp_3mf, final_path=final_3mf)
 
-        extracted: dict[str, Any] = inspect_3mf_for_metadata(final_path)
-        thumb_path = try_extract_thumbnail(final_path, vdir / "thumbnail.png")
+        sha256_stl = ""
+        size_stl = 0
+        if uploaded_stl is not None:
+            sha256_stl, size_stl = _write_uploaded_file(uploaded_stl, tmp_path=tmp_stl, final_path=final_stl)
+
+        extracted: dict[str, Any] = inspect_3mf_for_metadata(final_3mf)
+        thumb_out = vdir / "thumbnail.png"
+
+        # Prefer a deterministic server-side preview image; fall back to embedded thumbnail.
+        thumb_path = None
+        ok, perr = render_preview_png_from_3mf(final_3mf, thumb_out)
+        if ok:
+            thumb_path = thumb_out
+            extracted["thumbnail_source"] = "render"
+        else:
+            if perr:
+                logger.warning("Preview render failed for %s: %s", final_3mf, perr)
+            thumb_path = try_extract_thumbnail(final_3mf, thumb_out)
+            extracted["thumbnail_source"] = "embedded" if thumb_path is not None else ""
+
         extracted["has_thumbnail"] = bool(thumb_path is not None)
 
         write_json(
             vdir / "version.json",
             {
-                "schema_version": 2,
+                "schema_version": 3,
                 "project_slug": project.slug,
                 "version_number": v.version_number,
                 "original_filename": v.original_filename,
-                "sha256": sha256,
-                "size_bytes": size,
+                "sha256": sha256_3mf,
+                "size_bytes": size_3mf,
                 "notes": v.notes,
                 "created_at": v.created_at.isoformat(),
                 "model_filename": "model.3mf",
+                "stl_original_filename": v.stl_original_filename or None,
+                "stl_sha256": sha256_stl or None,
+                "stl_size_bytes": size_stl or None,
+                "stl_filename": "model.stl" if uploaded_stl is not None else None,
                 "thumbnail_filename": "thumbnail.png" if thumb_path is not None else None,
                 "extracted": extracted,
             },
@@ -250,12 +266,26 @@ def upload_new_version(
         if notes:
             (vdir / "notes.md").write_text(notes + "\n", encoding="utf-8")
 
-        v.sha256 = sha256
-        v.size_bytes = size
+        v.sha256 = sha256_3mf
+        v.size_bytes = size_3mf
         v.fs_relpath = str(Path(project_base_relpath(project.owner, project.slug)) / version_folder_name(v.version_number))
         v.thumb_relpath = str(Path(v.fs_relpath) / "thumbnail.png") if thumb_path is not None else ""
+        v.stl_sha256 = sha256_stl
+        v.stl_size_bytes = size_stl
+        v.stl_relpath = str(Path(v.fs_relpath) / "model.stl") if uploaded_stl is not None else ""
         v.extracted_json = extracted
-        v.save(update_fields=["sha256", "size_bytes", "fs_relpath", "thumb_relpath", "extracted_json"])
+        v.save(
+            update_fields=[
+                "sha256",
+                "size_bytes",
+                "fs_relpath",
+                "thumb_relpath",
+                "stl_sha256",
+                "stl_size_bytes",
+                "stl_relpath",
+                "extracted_json",
+            ]
+        )
     except Exception:
         try:
             v.delete()
@@ -270,3 +300,144 @@ def upload_new_version(
     project.save(update_fields=["updated_at"])
     update_project_manifest(project)
     return v
+
+
+def update_version(
+    *,
+    version: ProjectVersion,
+    uploaded_3mf=None,  # Django UploadedFile
+    uploaded_stl=None,  # Django UploadedFile
+    remove_stl: bool = False,
+    notes: str | None = None,
+) -> ProjectVersion:
+    """Update an existing version in-place.
+
+    Supported changes:
+    - replace the .3mf file (recomputes sha/size, re-inspects metadata, re-extracts thumbnail)
+    - replace or remove the optional STL file
+    - edit notes
+    """
+
+    project = version.project
+
+    with transaction.atomic():
+        Project.objects.select_for_update().filter(pk=project.pk).get()
+        v = ProjectVersion.objects.select_for_update().get(pk=version.pk)
+
+        vdir = version_dir(project.owner, project.slug, v.version_number)
+        safe_mkdir(vdir)
+
+        # Start from current state.
+        sha256_3mf = v.sha256
+        size_3mf = int(v.size_bytes or 0)
+        extracted: dict[str, Any] = dict(v.extracted_json or {})
+        thumb_path: Optional[Path] = (vdir / "thumbnail.png") if v.thumb_relpath else None
+
+        # Replace 3MF.
+        if uploaded_3mf is not None:
+            tmp_3mf = vdir / ".edit.3mf.tmp"
+            final_3mf = vdir / "model.3mf"
+            sha256_3mf, size_3mf = _write_uploaded_file(uploaded_3mf, tmp_path=tmp_3mf, final_path=final_3mf)
+            v.original_filename = getattr(uploaded_3mf, "name", "model.3mf")
+
+            extracted = inspect_3mf_for_metadata(final_3mf)
+            thumb_out = vdir / "thumbnail.png"
+
+            thumb_path = None
+            ok, perr = render_preview_png_from_3mf(final_3mf, thumb_out)
+            if ok:
+                thumb_path = thumb_out
+                extracted["thumbnail_source"] = "render"
+            else:
+                if perr:
+                    logger.warning("Preview render failed for %s: %s", final_3mf, perr)
+                thumb_path = try_extract_thumbnail(final_3mf, thumb_out)
+                extracted["thumbnail_source"] = "embedded" if thumb_path is not None else ""
+
+            extracted["has_thumbnail"] = bool(thumb_path is not None)
+            if thumb_path is None and (vdir / "thumbnail.png").exists():
+                try:
+                    (vdir / "thumbnail.png").unlink()
+                except Exception:
+                    pass
+
+        # Replace/remove STL.
+        sha256_stl = v.stl_sha256
+        size_stl = int(v.stl_size_bytes or 0)
+        stl_present = bool(v.stl_relpath)
+        final_stl = vdir / "model.stl"
+
+        if uploaded_stl is not None:
+            tmp_stl = vdir / ".edit.stl.tmp"
+            sha256_stl, size_stl = _write_uploaded_file(uploaded_stl, tmp_path=tmp_stl, final_path=final_stl)
+            v.stl_original_filename = getattr(uploaded_stl, "name", "") or ""
+            stl_present = True
+        elif remove_stl:
+            if final_stl.exists():
+                try:
+                    final_stl.unlink()
+                except Exception:
+                    pass
+            v.stl_original_filename = ""
+            sha256_stl = ""
+            size_stl = 0
+            stl_present = False
+
+        # Notes.
+        if notes is not None:
+            v.notes = (notes or "").strip()
+            notes_path = vdir / "notes.md"
+            if v.notes:
+                notes_path.write_text(v.notes + "\n", encoding="utf-8")
+            else:
+                if notes_path.exists():
+                    try:
+                        notes_path.unlink()
+                    except Exception:
+                        pass
+
+        # Persist DB + version.json.
+        v.sha256 = sha256_3mf
+        v.size_bytes = size_3mf
+        v.extracted_json = extracted
+        v.thumb_relpath = str(Path(v.fs_relpath) / "thumbnail.png") if thumb_path is not None else ""
+        v.stl_sha256 = sha256_stl
+        v.stl_size_bytes = size_stl
+        v.stl_relpath = str(Path(v.fs_relpath) / "model.stl") if stl_present else ""
+        v.save(
+            update_fields=[
+                "original_filename",
+                "sha256",
+                "size_bytes",
+                "stl_original_filename",
+                "stl_sha256",
+                "stl_size_bytes",
+                "stl_relpath",
+                "thumb_relpath",
+                "notes",
+                "extracted_json",
+            ]
+        )
+
+        vjson = {
+            "schema_version": 3,
+            "project_slug": project.slug,
+            "version_number": v.version_number,
+            "original_filename": v.original_filename,
+            "sha256": v.sha256,
+            "size_bytes": v.size_bytes,
+            "notes": v.notes,
+            "created_at": v.created_at.isoformat(),
+            "model_filename": "model.3mf",
+            "stl_original_filename": v.stl_original_filename or None,
+            "stl_sha256": v.stl_sha256 or None,
+            "stl_size_bytes": v.stl_size_bytes or None,
+            "stl_filename": "model.stl" if stl_present else None,
+            "thumbnail_filename": "thumbnail.png" if v.thumb_relpath else None,
+            "extracted": extracted,
+        }
+        write_json(vdir / "version.json", vjson)
+
+        project.save(update_fields=["updated_at"])
+        update_project_manifest(project)
+        return v

@@ -7,8 +7,6 @@
       height="24"
       src="https://api.dicebear.com/7.x/identicon/svg?seed={{ request.user.username|urlencode }}"
     />
-    <span class="nav__user">{{ request.user.username }}</span>
-    <span class="user-menu__caret" aria-hidden="true">▾</span>
   </button>
   <div class="user-menu__dropdown" role="menu" data-user-menu-dropdown>
     <a role="menuitem" href="{% url 'library:user_settings' %}">Settings</a>

@@ -8,11 +8,11 @@
   <form method="post" enctype="multipart/form-data" class="form">
     {% csrf_token %}
     {{ form.non_field_errors }}
-    <label>Group {{ form.group_id }}</label>
     <label>Title {{ form.title }}</label>
     <label>Description {{ form.description }}</label>
     <label>Tags {{ form.tags }}</label>
-    <label>Initial 3MF (optional) {{ form.file }}</label>
+    <label>Initial 3MF (optional) {{ form.file_3mf }}</label>
+    <label>Initial STL (optional) {{ form.file_stl }}</label>
     <div class="form__actions">
       <button type="submit">Create</button>
       <a class="button button--secondary" href="{% url 'library:dashboard' %}">Cancel</a>

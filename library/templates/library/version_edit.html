@@ -1,0 +1,49 @@
+{% extends "library/base.html" %}
+{% block title %}Edit {{ project.title }} v{{ version.version_number|stringformat:"03d" }}{% endblock %}
+{% block content %}
+  <div class="pagehead">
+    <div>
+      <h1>Edit v{{ version.version_number|stringformat:"03d" }}</h1>
+      <div class="muted">{{ project.title }}</div>
+    </div>
+    <div class="pagehead__actions">
+      <a class="button button--secondary" href="{% url 'library:version_detail' slug=project.slug version_number=version.version_number %}">Cancel</a>
+      <a class="button button--secondary" href="{% url 'library:project_detail' slug=project.slug %}">Back to project</a>
+    </div>
+  </div>
+
+  <div class="panel">
+    <form class="form" method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+
+      <label>
+        Replace 3MF (optional)
+        {{ form.file_3mf }}
+        {% if form.file_3mf.errors %}{{ form.file_3mf.errors }}{% endif %}
+      </label>
+
+      <label>
+        Replace STL (optional)
+        {{ form.file_stl }}
+        {% if form.file_stl.errors %}{{ form.file_stl.errors }}{% endif %}
+      </label>
+
+      <label style="display:flex; align-items:center; gap:10px;">
+        {{ form.remove_stl }}
+        Remove STL from this version
+      </label>
+
+      <label>
+        Notes
+        {{ form.notes }}
+        {% if form.notes.errors %}{{ form.notes.errors }}{% endif %}
+      </label>
+
+      <div class="form__actions">
+        <button class="button" type="submit">Save changes</button>
+      </div>
+    </form>
+  </div>
+{% endblock %}
+

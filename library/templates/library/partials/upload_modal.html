@@ -23,7 +23,8 @@
       >
         {% csrf_token %}
         {{ form.non_field_errors }}
-        <label>3MF file {{ form.file }}</label>
+        <label>3MF file {{ form.file_3mf }}</label>
+        <label>STL file (optional) {{ form.file_stl }}</label>
         <label>Notes (optional) {{ form.notes }}</label>
         <div class="form__actions">
           <button type="submit">Upload</button>
@@ -33,4 +34,3 @@
     </div>
   </div>
 </div>
-

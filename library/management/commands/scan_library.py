@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from library.models import Project, ProjectGroup, ProjectVersion
+from library.models import Project, ProjectVersion
 from library.services.storage import ensure_user_library, get_library_root, read_json
 
 
@@ -37,13 +37,11 @@ class Command(BaseCommand):
                 if user_id is not None:
                     ProjectVersion.objects.filter(project__owner_id=user_id).delete()
                     Project.objects.filter(owner_id=user_id).delete()
-                    ProjectGroup.objects.filter(owner_id=user_id).delete()
                     self.stdout.write(self.style.WARNING(f"Deleted DB rows for user_id={user_id}"))
                 else:
                     ProjectVersion.objects.all().delete()
                     Project.objects.all().delete()
-                    ProjectGroup.objects.all().delete()
-                    self.stdout.write(self.style.WARNING("Deleted all Project/ProjectVersion/ProjectGroup rows"))
+                    self.stdout.write(self.style.WARNING("Deleted all Project/ProjectVersion rows"))
 
         user_dirs = [root / "users" / str(user_id)] if user_id is not None else list((root / "users").glob("*"))
         scanned_projects = 0
@@ -84,25 +82,20 @@ class Command(BaseCommand):
                 title = pjson.get("title") or slug
                 description = pjson.get("description") or ""
                 tags = pjson.get("tags") or ""
-                group_slug = pjson.get("group_slug")
-
-                group = None
-                if group_slug:
-                    group, _ = ProjectGroup.objects.get_or_create(owner=user, slug=group_slug, defaults={"title": group_slug, "description": ""})
 
                 project, created = Project.objects.get_or_create(
                     owner=user,
                     slug=slug,
-                    defaults={"group": group, "title": title, "description": description, "tags": tags},
+                    defaults={"title": title, "description": description, "tags": tags},
                 )
                 if not created:
                     dirty = False
-                    for field, val in [("title", title), ("description", description), ("tags", tags), ("group", group)]:
+                    for field, val in [("title", title), ("description", description), ("tags", tags)]:
                         if getattr(project, field) != val:
                             setattr(project, field, val)
                             dirty = True
                     if dirty:
-                        project.save(update_fields=["title", "description", "tags", "group", "updated_at"])
+                        project.save(update_fields=["title", "description", "tags", "updated_at"])
 
                 scanned_projects += 1
 
@@ -123,12 +116,17 @@ class Command(BaseCommand):
                     sha256 = (vjson.get("sha256") or "").strip()
                     size_bytes = int(vjson.get("size_bytes") or (model_path.stat().st_size if model_path.exists() else 0))
                     original_filename = vjson.get("original_filename") or "model.3mf"
+                    stl_original_filename = (vjson.get("stl_original_filename") or "").strip()
+                    stl_sha256 = (vjson.get("stl_sha256") or "").strip()
+                    stl_size_bytes = int(vjson.get("stl_size_bytes") or 0)
                     notes = vjson.get("notes") or ""
                     extracted = vjson.get("extracted") or {}
 
                     fs_relpath = str(Path("users") / str(uid) / "projects" / slug / vdir.name)
                     thumb_filename = vjson.get("thumbnail_filename") or ""
                     thumb_relpath = str(Path(fs_relpath) / thumb_filename) if thumb_filename else ""
+                    stl_filename = (vjson.get("stl_filename") or "").strip()
+                    stl_relpath = str(Path(fs_relpath) / stl_filename) if stl_filename else ""
 
                     pv, pv_created = ProjectVersion.objects.get_or_create(
                         project=project,
@@ -137,9 +135,13 @@ class Command(BaseCommand):
                             "original_filename": original_filename,
                             "sha256": sha256,
                             "size_bytes": size_bytes,
+                            "stl_original_filename": stl_original_filename,
+                            "stl_sha256": stl_sha256,
+                            "stl_size_bytes": stl_size_bytes,
                             "notes": notes,
                             "fs_relpath": fs_relpath,
                             "thumb_relpath": thumb_relpath,
+                            "stl_relpath": stl_relpath,
                             "extracted_json": extracted,
                         },
                     )
@@ -149,9 +151,13 @@ class Command(BaseCommand):
                             ("original_filename", original_filename),
                             ("sha256", sha256),
                             ("size_bytes", size_bytes),
+                            ("stl_original_filename", stl_original_filename),
+                            ("stl_sha256", stl_sha256),
+                            ("stl_size_bytes", stl_size_bytes),
                             ("notes", notes),
                             ("fs_relpath", fs_relpath),
                             ("thumb_relpath", thumb_relpath),
+                            ("stl_relpath", stl_relpath),
                         ]:
                             if getattr(pv, field) != val:
                                 setattr(pv, field, val)
@@ -165,9 +171,13 @@ class Command(BaseCommand):
                                     "original_filename",
                                     "sha256",
                                     "size_bytes",
+                                    "stl_original_filename",
+                                    "stl_sha256",
+                                    "stl_size_bytes",
                                     "notes",
                                     "fs_relpath",
                                     "thumb_relpath",
+                                    "stl_relpath",
                                     "extracted_json",
                                 ]
                             )
@@ -182,4 +192,3 @@ class Command(BaseCommand):
                             self.stdout.write(self.style.WARNING(f"Hash mismatch for {model_path}: manifest={sha256} actual={actual}"))
 
         self.stdout.write(self.style.SUCCESS(f"Scan complete: projects={scanned_projects} versions={scanned_versions}"))
-

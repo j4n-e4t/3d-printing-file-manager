@@ -1,136 +1,135 @@
 {% extends "library/base.html" %}
+{% load static %}
+{% load sizefmt %}
 {% block title %}{{ project.title }} v{{ version.version_number|stringformat:"03d" }}{% endblock %}
 {% block content %}
-  <div class="pagehead">
-    <div>
-      <h1>{{ project.title }} v{{ version.version_number|stringformat:"03d" }}</h1>
-      <div class="muted">{{ version.original_filename }}</div>
-    </div>
-    <div class="pagehead__actions">
-      <a class="button button--secondary" href="{% url 'library:project_detail' slug=project.slug %}">Back</a>
-      <a class="button" href="{% url 'library:version_download' slug=project.slug version_number=version.version_number %}">Download</a>
-    </div>
-  </div>
-
-  <div class="version-detail">
-    <div class="version-detail__thumb" id="previewFrame">
-      {% if version.thumb_relpath %}
-        <img alt="thumbnail" src="{% url 'library:version_thumbnail' slug=project.slug version_number=version.version_number %}" />
-      {% else %}
-        <div class="thumb-placeholder thumb-placeholder--large">3MF</div>
-      {% endif %}
-    </div>
-    <div class="version-detail__meta">
-      <div class="kv"><div class="k">SHA256</div><div class="v mono">{{ version.sha256 }}</div></div>
-      <div class="kv"><div class="k">Size</div><div class="v">{{ version.size_bytes }} bytes</div></div>
-      <div class="kv"><div class="k">Created</div><div class="v">{{ version.created_at }}</div></div>
-      {% if version.extracted_json.unit %}
-        <div class="kv"><div class="k">Unit</div><div class="v">{{ version.extracted_json.unit }}</div></div>
-      {% endif %}
-      {% if version.extracted_json.object_count is not None %}
-        <div class="kv"><div class="k">Objects</div><div class="v">{{ version.extracted_json.object_count }}</div></div>
-      {% endif %}
-      {% if version.notes %}
-        <div class="panel">
-          <h2>Notes</h2>
-          <pre class="notes">{{ version.notes }}</pre>
+  <div class="repohead">
+    <div class="repohead__left">
+      <div class="repohead__top">
+        <div class="breadcrumb">
+          <a href="{% url 'library:project_detail' slug=project.slug %}">{{ project.title }}</a>
+          <span class="breadcrumb__sep">/</span>
+          <span class="breadcrumb__here">v{{ version.version_number|stringformat:"03d" }}</span>
         </div>
-      {% endif %}
+        <div class="repohead__right">
+          <a class="button button--secondary" href="{% url 'library:project_detail' slug=project.slug %}">Back</a>
+          <a class="button button--secondary" href="{% url 'library:version_edit' slug=project.slug version_number=version.version_number %}">Edit</a>
+          <a class="button" href="{% url 'library:version_download' slug=project.slug version_number=version.version_number %}">Download 3MF</a>
+          {% if version.stl_relpath %}
+            <a class="button" href="{% url 'library:version_download_stl' slug=project.slug version_number=version.version_number %}">Download STL</a>
+          {% endif %}
+        </div>
+      </div>
+      <div class="repohead__meta">
+        <span class="muted mono">{{ version.original_filename }}</span>
+        {% if version.notes %}<span class="muted">{{ version.notes|truncatechars:140 }}</span>{% endif %}
+      </div>
     </div>
   </div>
 
-  <script type="module">
-    import * as THREE from "https://unpkg.com/three@0.161.0/build/three.module.js";
-    import { OrbitControls } from "https://unpkg.com/three@0.161.0/examples/jsm/controls/OrbitControls.js";
+  <div class="repo">
+    <aside class="repo__side">
+      <div class="sidebox">
+        <div class="sidebox__title">Preview</div>
+        <div class="sidebox__body" style="padding:0;">
+          <div class="previewbox" id="versionPreviewFrame">
+            {% if version.thumb_relpath %}
+              <img alt="preview" src="{% url 'library:version_thumbnail' slug=project.slug version_number=version.version_number %}?_ts={{ version.sha256 }}" />
+            {% else %}
+              <div class="preview-empty" aria-hidden="true"></div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </aside>
 
-    const frame = document.getElementById("previewFrame");
-    if (!frame) return;
+    <section class="repo__main">
+      <div class="filebox">
+        <div class="filebox__header">
+          <div class="filebox__title">Files</div>
+          <div class="filebox__hint mono">v{{ version.version_number|stringformat:"03d" }}</div>
+        </div>
 
-    const meshUrl = "{% url 'library:version_mesh' slug=project.slug version_number=version.version_number %}";
-    const res = await fetch(meshUrl, { headers: { "Accept": "application/json" } });
-    const data = await res.json().catch(() => null);
-    if (!res.ok || !data || !data.ok) return;
+        <div class="filebox__row">
+          <div class="fileicon">3MF</div>
+          <div class="filemeta">
+            <div class="filename mono">{{ version.original_filename }}</div>
+            <div class="filesub muted">
+              {{ version.size_bytes|size_bytes }}
+              <span class="dot">•</span>
+              {{ version.created_at }}
+            </div>
+          </div>
+          <div class="fileactions">
+            <a class="button" href="{% url 'library:version_download' slug=project.slug version_number=version.version_number %}">Download 3MF</a>
+          </div>
+        </div>
 
-    const { vertices, triangles } = data.mesh;
-    if (!vertices?.length || !triangles?.length) return;
+        {% if version.stl_relpath %}
+          <div class="filebox__row">
+            <div class="fileicon">STL</div>
+            <div class="filemeta">
+            <div class="filename mono">{{ version.stl_original_filename|default:"model.stl" }}</div>
+            <div class="filesub muted">
+              {{ version.stl_size_bytes|size_bytes }}
+              <span class="dot">•</span>
+              {{ version.created_at }}
+            </div>
+          </div>
+            <div class="fileactions">
+              <a class="button" href="{% url 'library:version_download_stl' slug=project.slug version_number=version.version_number %}">Download STL</a>
+            </div>
+          </div>
+        {% endif %}
+      </div>
 
-    frame.innerHTML = "";
-    const canvas = document.createElement("canvas");
-    canvas.className = "preview3d";
-    frame.appendChild(canvas);
+      <div class="panel">
+        <h2>Metadata</h2>
+        <div class="kv"><div class="k">SHA256</div><div class="v mono">{{ version.sha256 }}</div></div>
+        <div class="kv"><div class="k">Size</div><div class="v">{{ version.size_bytes|size_bytes }}</div></div>
+        {% if version.stl_relpath %}
+          <div class="kv"><div class="k">STL SHA256</div><div class="v mono">{{ version.stl_sha256 }}</div></div>
+          <div class="kv"><div class="k">STL Size</div><div class="v">{{ version.stl_size_bytes|size_bytes }}</div></div>
+        {% endif %}
+        <div class="kv"><div class="k">Created</div><div class="v">{{ version.created_at }}</div></div>
+        {% if version.extracted_json.unit %}
+          <div class="kv"><div class="k">Unit</div><div class="v">{{ version.extracted_json.unit }}</div></div>
+        {% endif %}
+        {% if version.extracted_json.object_count is not None %}
+          <div class="kv"><div class="k">Objects</div><div class="v">{{ version.extracted_json.object_count }}</div></div>
+        {% endif %}
+      </div>
 
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0xFFFFFF, 1);
+      <div class="panel">
+        <h2>Notes</h2>
+        {% if version.notes %}
+          <pre class="notes">{{ version.notes }}</pre>
+        {% else %}
+          <div class="muted">No notes for this version.</div>
+        {% endif %}
+      </div>
 
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
-    camera.position.set(2.2, 1.6, 2.2);
-
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
-
-    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-    const key = new THREE.DirectionalLight(0xffffff, 0.7);
-    key.position.set(3, 4, 2);
-    scene.add(key);
-
-    const geom = new THREE.BufferGeometry();
-    const pos = new Float32Array(vertices.length * 3);
-    for (let i = 0; i < vertices.length; i++) {
-      const v = vertices[i];
-      pos[i * 3 + 0] = v[0];
-      pos[i * 3 + 1] = v[1];
-      pos[i * 3 + 2] = v[2];
-    }
-    const idx = new Uint32Array(triangles.length * 3);
-    for (let i = 0; i < triangles.length; i++) {
-      const t = triangles[i];
-      idx[i * 3 + 0] = t[0];
-      idx[i * 3 + 1] = t[1];
-      idx[i * 3 + 2] = t[2];
-    }
-    geom.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    geom.setIndex(new THREE.BufferAttribute(idx, 1));
-    geom.computeVertexNormals();
-
-    geom.computeBoundingBox();
-    const box = geom.boundingBox;
-    const size = new THREE.Vector3();
-    const center = new THREE.Vector3();
-    box.getSize(size);
-    box.getCenter(center);
-    geom.translate(-center.x, -center.y, -center.z);
-    const maxDim = Math.max(size.x, size.y, size.z) || 1;
-    const scale = 1.8 / maxDim;
-    geom.scale(scale, scale, scale);
-
-    const mat = new THREE.MeshStandardMaterial({ color: 0x0b5fff, metalness: 0.0, roughness: 0.9 });
-    const mesh = new THREE.Mesh(geom, mat);
-    scene.add(mesh);
-
-    const wire = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ color: 0x141414, wireframe: true }));
-    wire.renderOrder = 1;
-    scene.add(wire);
-
-    function resize() {
-      const r = frame.getBoundingClientRect();
-      const w = Math.max(1, Math.floor(r.width));
-      const h = Math.max(1, Math.floor(r.height));
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-    }
-    const ro = new ResizeObserver(() => resize());
-    ro.observe(frame);
-    resize();
-
-    function tick() {
-      controls.update();
-      renderer.render(scene, camera);
-      requestAnimationFrame(tick);
-    }
-    tick();
-  </script>
+      <div class="history">
+        <div class="history__header">
+          <div class="history__title">History</div>
+          <div class="muted">showing {{ versions|length }} of {{ version_count }}</div>
+        </div>
+        <div class="history__list">
+          {% for v in versions %}
+            <a class="history__item" href="{% url 'library:version_detail' slug=project.slug version_number=v.version_number %}">
+              <div class="history__left">
+                <div class="history__v mono">v{{ v.version_number|stringformat:"03d" }}</div>
+                <div class="history__name mono">{{ v.original_filename }}</div>
+              </div>
+              <div class="history__right muted">
+                {{ v.size_bytes|size_bytes }} <span class="dot">•</span> {{ v.created_at }}
+              </div>
+            </a>
+          {% empty %}
+            <div class="empty">No versions yet.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+  </div>
 {% endblock %}
